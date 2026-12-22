@@ -17,13 +17,14 @@ Only use `--lan` on a network you trust. An internet connection is needed for th
 
 ## Put it on your phone with GitHub Pages
 
-1. Push this folder to your repo.
-2. On GitHub: **Settings > Pages > Deploy from a branch > main, / (root)**.
-3. Open `https://<your-user>.github.io/<repo>/` on your phone.
+1. On GitHub: **Settings > Pages > Source > GitHub Actions**. Do this once, before the first push.
+2. Push this folder to `main`. `.github/workflows/pages.yml` publishes it, and does so again on every later push.
+3. Open `https://<your-user>.github.io/<repo>/` on your phone. This repo's copy is at <https://bananasfester.github.io/carrion-orchard/>.
+4. Add it to your home screen. iPhone: **Share > Add to Home Screen** in Safari. Android: **menu > Add to Home screen** in Chrome.
 
 On a free GitHub account the repo has to be public for Pages. A private repo needs a paid plan, and the game page itself is public either way.
 
-Progress is saved in the browser, per address. A new address starts a new village.
+Progress is saved in the browser, per address. A new address starts a new village. On an iPhone (iOS 26 or later) the home screen copy opens as its own app, so it starts a new village too. To keep playing your Safari save, turn off **Open as Web App** when you add it.
 
 ## Controls
 
@@ -49,6 +50,8 @@ Your blade swings on its own when something is in reach.
 | `raid.js` | Enemies, combat, looting, the raid map |
 | `hero.js` | The player character |
 | `m/` | Models and textures |
+| `icons/` | Home screen icon. `icon.svg` is the original, the PNGs are exports of it |
+| `manifest.webmanifest` | Tells phones the game's name and icons |
 | `tools/` | Rebuilds the model files from the KayKit packs |
 | `tests/` | Browser tests |
 | `DESIGN.md` | Game design and story (spoilers) |

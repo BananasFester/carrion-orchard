@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Carrion Orchard</title>
+  <!-- Original artwork for the home screen icon. The PNGs beside this file are exports of it.
+       Phones crop the corners, so the art fills the square and the skull stays inside a centred circle 410 wide. -->
+  <defs>
+    <radialGradient id="dusk" gradientUnits="userSpaceOnUse" cx="256" cy="262" r="360">
+      <stop offset=".5" stop-color="#63270f"/><stop offset="1" stop-color="#1b1111"/>
+    </radialGradient>
+    <radialGradient id="lantern" gradientUnits="userSpaceOnUse" cx="256" cy="265" r="204">
+      <stop offset="0" stop-color="#f0ad48"/><stop offset=".62" stop-color="#e08d2f"/><stop offset="1" stop-color="#bd5f1e"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#dusk)"/>
+  <circle cx="256" cy="265" r="203" fill="url(#lantern)"/>
+
+  <g id="branch" fill="#120e0e">
+    <path d="M-10 14 58 40 128 45 200 54 190 20 184-10H212L219 22 236 57 292 58 346 43 404 28 522 20V48L452 51 402 59 350 78 296 94 238 96 188 91 126 76 62 77-10 64Z"/>
+    <path d="M52 68 98 72 76 105 30 132 56 95Z"/>
+    <path d="M340 70 372 65 408 92 462 120 404 109 362 91Z"/>
+    <path d="M398 47 420 16 426-10H444L440 20 424 49Z"/>
+  </g>
+
+  <g id="skull">
+    <path fill="#120e0e" stroke="#120e0e" stroke-width="26" stroke-linejoin="round" d="M256 206 235 179 198 163 158 171 126 201 111 247 117 295 136 327 164 345 178 359 182 398 206 405 238 415H274L306 405 330 398 334 359 348 345 376 327 395 295 401 247 386 201 354 171 314 163 277 179Z"/>
+    <!-- lit side -->
+    <path fill="#f1e7d2" stroke="#f1e7d2" d="M256 206 235 179 198 163 190 201 214 227 256 238Z"/>
+    <path fill="#fbf4e4" stroke="#fbf4e4" d="M198 163 158 171 126 201 111 247 152 235 190 201Z"/>
+    <path fill="#e6dac2" stroke="#e6dac2" d="M111 247 117 295 136 327 164 345 160 291 152 235Z"/>
+    <path fill="#f6eedb" stroke="#f6eedb" d="M190 201 152 235 160 291 214 227Z"/>
+    <path fill="#ece1ca" stroke="#ece1ca" d="M214 227 160 291 164 345 214 319 256 291V238Z"/>
+    <path fill="#dfd3ba" stroke="#dfd3ba" d="M164 345 178 359 181 378H256V291L214 319Z"/>
+    <!-- shaded side -->
+    <path fill="#e2d6bd" stroke="#e2d6bd" d="M256 206 277 179 314 163 322 201 298 227 256 238Z"/>
+    <path fill="#cdbd9f" stroke="#cdbd9f" d="M314 163 354 171 386 201 401 247 360 235 322 201Z"/>
+    <path fill="#a8967a" stroke="#a8967a" d="M401 247 395 295 376 327 348 345 352 291 360 235Z"/>
+    <path fill="#c2b294" stroke="#c2b294" d="M322 201 360 235 352 291 298 227Z"/>
+    <path fill="#d6c9ae" stroke="#d6c9ae" d="M298 227 352 291 348 345 298 319 256 291V238Z"/>
+    <path fill="#c4b497" stroke="#c4b497" d="M348 345 334 359 331 378H256V291L298 319Z"/>
+    <!-- teeth -->
+    <path fill="#efe5cf" d="M181 377H207V394L200 402 188 399 183 392ZM210 377H238V404L231 411 217 407 210 400ZM241 377H271V408L264 414H248L241 408Z"/>
+    <path fill="#cbbc9f" d="M274 377H302V400L295 407 281 411 274 404ZM305 377H331L329 392 324 399 312 402 305 394Z"/>
+    <path fill="none" stroke="#120e0e" stroke-width="6" stroke-linecap="round" d="M208.5 374V404M239.500 366V410M272.500 366V410M303.500 374V404"/>
+    <!-- sockets, and a nose shaped like two apple seeds -->
+    <path fill="#120e0e" d="M230 241 206 235 174 251 161 281 178 307H212L236 285ZM282 241 306 235 338 251 351 281 334 307H300L276 285Z"/>
+    <path fill="#120e0e" d="M250 306 238 328 240 345 252 339ZM262 306 274 328 272 345 260 339Z"/>
+  </g>
+
+  <g id="leaf">
+    <path fill="#120e0e" stroke="#120e0e" stroke-width="22" stroke-linejoin="round" d="M264 150 282 120 318 102 378 104 352 142 318 162 286 164 268 178Z"/>
+    <path fill="#c43c2c" d="M264 150 282 120 318 102 378 104 318 130Z"/>
+    <path fill="#8a2119" d="M264 150 318 130 378 104 352 142 318 162 286 164Z"/>
+  </g>
+  <path id="stem" fill="#120e0e" d="M238 84H274L266 124 266 170 261 222 248 219 252 168 251 124Z"/>
+</svg>
