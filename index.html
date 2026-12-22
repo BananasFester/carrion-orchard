@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Carrion Orchard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* ink, soot, bone, ash, dried blood, lantern amber */
+  --ink:#120e0e; --soot:#1d1817; --bone:#e3d8c1; --ash:#aa9e8b; --blood:#a32a20; --amber:#e9a13c; --edge:#5d5043; --line:#3c322c;
+  --display:'IM Fell English SC',Georgia,serif; --body:'IM Fell English',Georgia,serif;
+  --top:max(10px,env(safe-area-inset-top)); --bot:max(14px,env(safe-area-inset-bottom));
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--bone);font-family:var(--body);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+button{font-family:var(--display);color:var(--bone);background:var(--soot);border:1px solid var(--edge);border-radius:6px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-size:17px;padding:9px 14px;min-height:40px}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.go{font-size:21px;padding:13px;background:var(--blood);border-color:#d2604f}
+.quiet{background:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(125% 95% at 50% 52%,transparent 55%,rgba(8,5,6,.78) 100%)}
+#hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px var(--blood);opacity:0;transition:opacity .2s}
+#fx,#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.say{position:absolute;transform:translate(-50%,-50%);font:400 21px var(--display);white-space:nowrap;text-shadow:0 2px 3px #000,0 0 8px #000;animation:rise 1.25s ease-out forwards}
+.say.good{color:#ffd48d;font-size:26px}
+.say.bad{color:#ff8a72}
+.say.loot{color:#f3ead2;font-size:19px}
+@keyframes rise{0%{opacity:0;margin-top:8px}14%{opacity:1}72%{opacity:1}100%{opacity:0;margin-top:-36px}}
+.tag{position:absolute;transform:translate(-50%,-100%);font:400 16px var(--display);white-space:nowrap;background:rgba(18,14,14,.72);border:1px solid var(--line);border-radius:4px;padding:1px 7px}
+.tag.can{color:#ffd48d;border-color:#8a6a34}
+.arrow{position:absolute;width:0;height:0;border-left:15px solid var(--amber);border-top:9px solid transparent;border-bottom:9px solid transparent;filter:drop-shadow(0 0 4px #000)}
+#stick{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border:2px solid rgba(227,216,193,.28);border-radius:50%;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(227,216,193,.3)}
+
+/* ---- top of screen ---- */
+#vtop{position:fixed;top:var(--top);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.chips{display:flex;flex-wrap:wrap;gap:5px;max-width:270px}
+.chip{display:flex;align-items:center;gap:4px;background:rgba(18,14,14,.78);border:1px solid var(--line);border-radius:14px;padding:1px 8px;font-size:14px;font-variant-numeric:tabular-nums;line-height:1.3}
+.chip b{font-weight:400}
+.mute{pointer-events:auto;font-size:14px;padding:4px 10px;min-height:34px;background:rgba(18,14,14,.78)}
+#rtop{position:fixed;top:var(--top);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.vitals{width:150px;display:flex;flex-direction:column;gap:5px}
+.bar{height:13px;background:#2b2321;border:1px solid var(--edge);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--blood)}
+#satchel{font-size:16px;text-shadow:0 1px 3px #000}
+#satchel.full{color:#ff9a72}
+#loot{display:flex;flex-wrap:wrap;gap:2px 9px;font-size:16px;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}
+#creep{font-style:italic;font-size:15px;color:#bfe3a8;text-shadow:0 1px 3px #000}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#mapbtn{pointer-events:auto;padding:0;border:1px solid var(--edge);border-radius:6px;background:none;min-height:0;line-height:0}
+#map{width:112px;height:126px;border-radius:5px}
+#boss{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top) + 180px);width:min(250px,66vw);text-align:center;font-size:18px;text-shadow:0 1px 3px #000;pointer-events:none}
+@media (max-height:640px){#boss{top:calc(var(--top) + 140px)}#banner{top:36%!important}}
+@media (max-height:500px){
+  #boss{top:var(--top)}
+  #banner{top:62px!important}
+  #hint{left:104px!important;right:128px!important;bottom:var(--bot)!important;font-size:15px!important}
+  .item{flex-basis:92px!important;font-size:13px!important}
+  .item img{width:56px!important;height:40px!important}
+  .tabs button{min-height:28px!important;padding:3px 9px!important}
+  .trayfoot button{min-height:34px;padding:4px}
+  #bonus{display:none}
+}
+#mapbtn.big{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3}
+#mapbtn.big #map{width:min(86vw,340px);height:min(100vw,400px)}
+
+/* ---- bottom of screen ---- */
+#lunge{position:fixed;right:16px;bottom:var(--bot);width:92px;height:92px;border-radius:50%;border:none;padding:5px;background:conic-gradient(var(--amber) calc(var(--fill,1)*1turn),#3a302c 0);touch-action:none}
+#lunge span{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:#231b19;font-size:19px}
+#lunge em{font-style:normal;letter-spacing:3px;color:var(--amber);font-size:15px}
+#act{position:fixed;right:16px;bottom:calc(var(--bot) + 106px);min-width:128px;min-height:58px;font-size:21px;background:#3a2a1c;border:2px solid var(--amber);border-radius:30px;overflow:hidden;touch-action:none}
+#act i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(233,161,60,.45)}
+#act span{position:relative}
+body.village #act{bottom:var(--bot)}
+#tonic{position:fixed;left:16px;bottom:var(--bot);width:70px;height:70px;border-radius:50%;background:#1e2a1f;border-color:#4f7a52;padding:0;font-size:15px;line-height:1.1;touch-action:none}
+#tonic b{display:block;font-weight:400;font-size:22px;color:#9fe0a5}
+#buildbtn{position:fixed;left:16px;bottom:var(--bot);min-height:58px;border-radius:30px;padding:0 24px;font-size:21px;background:#241d1b}
+#hint{position:fixed;left:16px;right:16px;bottom:calc(var(--bot) + 178px);text-align:center;font-size:17px;line-height:1.3;pointer-events:none;text-shadow:0 1px 4px #000,0 0 10px #000;transition:opacity .4s}
+#banner{position:fixed;left:14px;right:14px;top:27%;text-align:center;pointer-events:none;opacity:0;transition:opacity .45s}
+#banner.on{opacity:1}
+#banner h2{font:400 30px/1.1 var(--display);text-shadow:0 2px 4px #000,0 0 14px #000;text-wrap:balance}
+#banner p{font-size:17px;color:#ffd48d;text-shadow:0 1px 4px #000,0 0 8px #000}
+
+/* ---- panels ---- */
+.veil{position:fixed;inset:0;background:rgba(10,7,7,.55);display:flex;flex-direction:column;justify-content:flex-end;z-index:5}
+.sheet{background:var(--ink);border-top:1px solid var(--edge);border-radius:14px 14px 0 0;max-height:80%;display:flex;flex-direction:column;width:100%;max-width:520px;margin:0 auto}
+.sheet header{padding:14px 18px 8px}
+.sheet h1{font:400 28px/1.1 var(--display)}
+.quote{font-style:italic;color:var(--ash);font-size:16px;line-height:1.3;margin-top:4px}
+.scroll{overflow-y:auto;padding:0 18px 6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.sheet footer{padding:8px 18px var(--bot);display:flex;gap:8px}
+.sheet footer button{flex:1}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.row h2{font:400 20px/1.15 var(--display)}
+.row h2 small{font-size:14px;color:var(--ash);margin-left:8px;white-space:nowrap;font-family:var(--body)}
+.row p{grid-column:1;font-size:15px;line-height:1.25;color:var(--ash)}
+.row .side{grid-column:2;grid-row:1 / span 3;display:flex;flex-direction:column;gap:5px;min-width:96px}
+.row .side button{font-size:16px;padding:7px 10px}
+.cost{font-size:14px;display:flex;flex-wrap:wrap;gap:0 8px;grid-column:1}
+.cost span.short{opacity:.5;text-decoration:underline dotted}
+h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
+.empty{color:var(--ash);font-size:15px;padding:8px 0}
+.note-line{display:block;width:100%;text-align:left;margin:5px 0}
+
+/* gate map */
+.place{border:1px solid var(--edge);border-radius:8px;padding:12px 14px;margin:8px 0;background:var(--soot)}
+.place h2{font:400 23px var(--display);display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.place h2 span{font-size:14px;color:#ff8a72;letter-spacing:2px;white-space:nowrap}
+.place p{font-size:15px;line-height:1.28;color:var(--ash);margin:3px 0}
+.place .meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-size:15px;color:var(--bone)}
+.place .meta button{background:var(--blood);border-color:#d2604f;white-space:nowrap}
+.place.locked{opacity:.62}
+
+/* note and find cards */
+.center{justify-content:center;align-items:center;padding:22px}
+.paper{width:100%;max-width:360px;background:#d9c9a3;color:#24190f;border-radius:4px;padding:22px 22px 18px;box-shadow:0 12px 40px #000;transform:rotate(-.6deg)}
+.paper h2{font:400 21px var(--display);margin-bottom:10px}
+.paper p{font-style:italic;font-size:19px;line-height:1.42}
+.paper button{margin-top:16px;width:100%;background:#2b1f17;color:#efe2c2}
+.find{width:100%;max-width:340px;background:var(--ink);border:2px solid var(--c,#888);border-radius:8px;padding:18px;text-align:center;box-shadow:0 0 34px color-mix(in srgb,var(--c,#888) 45%,transparent)}
+.find h2{font:400 26px var(--display);color:var(--c)}
+.find p{font-size:16px;line-height:1.35;margin-top:4px}
+.find .was{color:var(--ash);font-size:14px;margin-top:10px}
+.find .two{display:flex;gap:8px;margin-top:14px}
+.find .two button{flex:1}
+
+/* build tray */
+#tray{position:fixed;left:0;right:0;bottom:0;background:rgba(18,14,14,.95);border-top:1px solid var(--edge);padding:6px 0 var(--bot);z-index:4}
+.tabs{display:flex;gap:5px;overflow-x:auto;padding:0 10px 6px;scrollbar-width:none}
+.tabs button{font-size:15px;padding:5px 11px;min-height:32px;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:#4a3524;border-color:var(--amber)}
+.items{display:flex;gap:7px;overflow-x:auto;padding:0 10px 6px;scrollbar-width:none}
+.item{flex:0 0 108px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 4px 6px;font-size:15px;line-height:1.1}
+.item img{width:76px;height:64px;object-fit:cover;border-radius:4px}
+.item .cost{justify-content:center;font-family:var(--body);gap:0 6px}
+.item.no{opacity:.5}
+.bonus{font-size:14px;color:#ffd48d;padding:0 14px 4px;min-height:21px;line-height:1.3}
+.trayfoot{display:flex;gap:7px;padding:2px 10px 0}
+.trayfoot button{flex:1}
+#buildhead{position:fixed;top:calc(var(--top) + 68px);left:16px;right:16px;text-align:center;font-size:16px;line-height:1.3;text-shadow:0 1px 4px #000,0 0 8px #000;pointer-events:none}
+
+/* title and result */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding:20px 22px var(--bot);overflow-y:auto;background:linear-gradient(to bottom,rgba(18,14,14,0) 30%,rgba(18,14,14,.86) 56%,var(--ink) 100%);z-index:6}
+.card{width:100%;max-width:400px;display:flex;flex-direction:column;gap:10px;margin-top:auto}
+.card h1{font:400 40px/1 var(--display);text-wrap:balance}
+.card .sub{font-size:18px;color:var(--amber);line-height:1.3}
+.card ul{list-style:none;display:flex;flex-direction:column;gap:5px;font-size:17px;line-height:1.3}
+#result{background:rgba(18,14,14,.93)}
+#result .card{margin:auto 0}
+@media (max-height:620px){.screen{padding-top:12px}.card{gap:6px}.card h1{font-size:30px}.card ul{font-size:15px;gap:2px;line-height:1.2}.go{font-size:18px;padding:9px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Drag to walk or run. In a raid, flick to lunge."></canvas>
+<div id="vignette"></div>
+<div id="hurt"></div>
+<div id="tags"></div>
+<div id="fx"></div>
+<div id="stick" hidden><i></i></div>
+
+<div id="vtop" hidden><div class="chips" id="stock"></div><button class="mute">Mute</button></div>
+<div id="rtop" hidden>
+  <div class="vitals">
+    <div class="bar" role="img" aria-label="Health"><i id="hpfill"></i></div>
+    <div id="satchel"></div>
+    <div id="loot"></div>
+    <div id="creep" hidden>creeping</div>
+  </div>
+  <div class="right">
+    <button id="mapbtn" aria-label="Map"><canvas id="map" width="340" height="382"></canvas></button>
+    <button class="mute">Mute</button>
+  </div>
+</div>
+<div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
+
+<div id="banner" aria-live="polite"><h2></h2><p></p></div>
+<div id="hint" hidden></div>
+<button id="lunge" hidden aria-label="Lunge"><span>Lunge<em id="charges">●●</em></span></button>
+<button id="tonic" hidden aria-label="Drink a tonic"><b id="tonics">1</b>tonic</button>
+<button id="act" hidden><i></i><span></span></button>
+<button id="buildbtn" hidden>Build</button>
+
+<div id="buildhead" hidden></div>
+<div id="tray" hidden></div>
+
+<div id="panel" class="veil" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ptitle">
+    <header><h1 id="ptitle"></h1><p class="quote" id="pquote"></p><div class="chips" id="pstock"></div></header>
+    <div class="scroll" id="pbody"></div>
+    <footer id="pfoot"></footer>
+  </div>
+</div>
+<div id="card" class="veil center" hidden></div>
+
+<div id="title" class="screen">
+  <div class="card">
+    <h1>Carrion Orchard</h1>
+    <p class="sub">The ground no longer keeps the dead. Carve them, take what they guard, and carry it home.</p>
+    <ul>
+      <li><b>Drag</b> to walk. A gentle push creeps.</li>
+      <li><b>Flick</b>, or tap Lunge, to cut through. Your blade swings on its own.</li>
+      <li>Leave by the <b>main gate</b>. Get back to the lantern to keep your loot.</li>
+    </ul>
+    <button class="go" id="enter" disabled>Raising the dead</button>
+    <button class="quiet" id="fresh" hidden>Start over</button>
+  </div>
+</div>
+
+<div id="result" class="screen" hidden>
+  <div class="card">
+    <h1 id="rTitle"></h1>
+    <p class="sub" id="rSub"></p>
+    <ul id="rList"></ul>
+    <button class="go" id="rNext">Back to the village</button>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+// if the game code or the 3D library never arrives, say so instead of waiting forever
+setTimeout(function(){ if (!window.game) { var b = document.getElementById('enter'); b.textContent = 'Could not load. Close and reopen.'; } }, 30000);
+</script>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+"""Drives the game with real touch events, the way a phone would."""
+import asyncio, json
+from harness import *
+async def main():
+    async with async_playwright() as p:
+        b, pg, errs = await open_page(p, w=390, h=750, scale=1)
+        cdp = await pg.context.new_cdp_session(pg)
+        ev = pg.evaluate
+        async def touch(kind, pts): await cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, x, y in pts]})
+        async def step(s=0.2): await ev(f'window.game.step({s}); window.game.render()')
+        await ev('window.game.manual(true)')
+        await pg.tap('#enter'); await step(0.3)
+        check('tap enters village', await ev('window.game.mode()') == 'village')
+        z = await ev('window.game.hero.z')
+        await touch('touchStart', [(1, 190, 520)]); await touch('touchMove', [(1, 190, 440)]); await step(0.8)
+        await pg.screenshot(path=f'{SHOTS}/t_stick.png')
+        await touch('touchEnd', [])
+        z2 = await ev('window.game.hero.z'); check('thumb drag walks north', z2 < z - 2, f'{z:.1f} -> {z2:.1f}')
+        await ev('window.game.go("orchard")'); await step(0.3)
+        await touch('touchStart', [(1, 190, 500)]); await touch('touchMove', [(1, 190, 478)]); await step(0.4)
+        check('light push creeps', await ev('window.game.hero.sneak && window.game.hero.moving'))
+        await touch('touchEnd', [])
+        await step(2.5)
+        await touch('touchStart', [(1, 150, 450)]); await touch('touchMove', [(1, 230, 450)]); await touch('touchEnd', [])
+        check('flick lunges', await ev('!!window.game.R.lunge'), 'charges ' + str(await ev('window.game.R.charges')))
+        await step(2.5)
+        await touch('touchStart', [(1, 120, 550)]); await touch('touchStart', [(1, 120, 550), (2, 300, 420)]); 
+        check('second finger lunges', await ev('!!window.game.R.lunge'))
+        await touch('touchEnd', []); await step(2.5)
+        c = await ev('window.game.R.charges'); await pg.tap('#lunge'); check('lunge button', await ev('window.game.R.charges') == c - 1, f'{c} -> {await ev("window.game.R.charges")}')
+        await step(1)
+        await ev('window.game.R.hp = 30; window.game.R.free = 0; window.game.G.save.tonics = 3'); await step(0.1)
+        await pg.tap('#tonic'); await step(0.1)
+        check('one tap drinks one tonic', await ev('window.game.G.save.tonics') == 2, str(await ev('window.game.G.save.tonics')))
+        await ev('window.game.R.free = 0; window.game.R.hp = 30'); await pg.wait_for_timeout(900); await ev('document.getElementById("tonic").focus()'); await pg.keyboard.press('Enter'); await step(0.1)
+        check('keyboard can drink too', await ev('window.game.G.save.tonics') == 1)
+        await ev('window.game.village()'); await step(0.5)
+        await ev('const s=window.game.G.save; s.mats.t=99; s.mats.s=99; s.mats.b=99; s.silver=99')
+        await ev('window.game.warp(0,3)'); await step(1)
+        await pg.tap('#buildbtn'); await step(0.5)
+        cam = await ev('window.game.V.build.cam.x')
+        await touch('touchStart', [(1, 200, 300)]); 
+        for i in range(1, 6): await touch('touchMove', [(1, 200 - 20 * i, 300)])
+        await touch('touchEnd', []); await step(0.3)
+        check('drag pans in build mode', abs(await ev('window.game.V.build.cam.x') - cam) > 1, f'{cam} -> {await ev("window.game.V.build.cam.x")}')
+        # swipe the tray sideways
+        box = await ev('JSON.stringify(document.querySelector(".items").getBoundingClientRect())'); box = json.loads(box)
+        y = box['y'] + box['height'] / 2
+        await touch('touchStart', [(1, 320, y)])
+        for k in range(1, 11): await touch('touchMove', [(1, 320 - 22 * k, y)]); await pg.wait_for_timeout(16)
+        await touch('touchEnd', []); await pg.wait_for_timeout(900)
+        check('tray swipes sideways', await ev('document.querySelector(".items").scrollLeft') > 40, str(await ev('document.querySelector(".items").scrollLeft')))
+        await pg.tap('#tab-Yard'); await step(0.1); await pg.screenshot(path=f'{SHOTS}/t_build.png')
+        check('page never scrolled', await ev('window.scrollY') == 0 and await ev('window.scrollX') == 0)
+        report(errs)
+        await b.close()
+asyncio.run(main())
+finish()
