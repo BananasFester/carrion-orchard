@@ -50,8 +50,13 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 .mute{pointer-events:auto;font-size:14px;padding:4px 10px;min-height:34px;background:rgba(18,14,14,.78)}
 #rtop{position:fixed;top:var(--top);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
 .vitals{width:150px;display:flex;flex-direction:column;gap:5px}
-.bar{height:13px;background:#2b2321;border:1px solid var(--edge);border-radius:3px;overflow:hidden}
+.bar{position:relative;height:13px;background:#2b2321;border:1px solid var(--edge);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;width:100%;background:var(--blood)}
+.bar #wardfill{position:absolute;left:0;top:0;width:0;background:repeating-linear-gradient(115deg,#e8dcc0 0 5px,#b7a987 5px 8px)}
+.bar.thin{height:7px}
+.bar.thin i{background:#b98a3e}
+.xp{display:flex;align-items:center;gap:6px;font-size:14px;line-height:1;text-shadow:0 1px 3px #000}
+.xp .bar{flex:1}
 #satchel{font-size:16px;text-shadow:0 1px 3px #000}
 #satchel.full{color:#ff9a72}
 #loot{display:flex;flex-wrap:wrap;gap:2px 9px;font-size:16px;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}
@@ -64,11 +69,20 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 @media (max-height:500px){
   #boss{top:var(--top)}
   #banner{top:62px!important}
-  #hint{left:104px!important;right:128px!important;bottom:var(--bot)!important;font-size:15px!important}
+  #hint{left:104px!important;right:206px!important;bottom:var(--bot)!important;font-size:15px!important}
+  body.two #act{right:198px!important;bottom:var(--bot)!important}
+  body.two #hint{right:340px!important}
   .item{flex-basis:92px!important;font-size:13px!important}
   .item img{width:56px!important;height:40px!important}
   .tabs button{min-height:28px!important;padding:3px 9px!important}
   .trayfoot button{min-height:34px;padding:4px}
+  .sheet.tall{display:grid;grid-template:auto minmax(0,1fr) auto / 1fr 1fr;height:96%;max-height:96%;max-width:760px}
+  .sheet.tall header,.sheet.tall footer{grid-column:1 / -1}
+  .sheet.tall header{display:flex;align-items:center;gap:14px;padding-top:4px}
+  .sheet.tall h1{font-size:21px}
+  .sheet.tall .quote#pquote{display:none}
+  .sheet.tall nav.tabs{flex:1;padding:6px 0}
+  .sheet.tall #pdetail{border-top:none;border-left:1px solid var(--line);overflow-y:auto}
   #bonus{display:none}
 }
 #mapbtn.big{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3}
@@ -82,10 +96,24 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #act i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(233,161,60,.45)}
 #act span{position:relative}
 body.village #act{bottom:var(--bot)}
+body.two #act{bottom:calc(var(--bot) + 160px)}
+.art{position:fixed;width:66px;height:66px;min-height:0;border-radius:50%;border:none;padding:4px;background:conic-gradient(var(--amber) calc(var(--fill,1)*1turn),#3a302c 0);touch-action:none}
+.art .icon{display:block;width:100%;height:100%;padding:8px;border-radius:50%;background:#231b19}
+.art.wait svg{opacity:.35}
+.art em{position:absolute;inset:0;font:400 23px/66px var(--display);text-align:center;text-shadow:0 1px 4px #000}
+#art0{right:118px;bottom:var(--bot)}
+#art1{right:87px;bottom:calc(var(--bot) + 82px)}
+#bag{position:fixed;left:16px;bottom:calc(var(--bot) + 84px);width:58px;height:58px;border-radius:50%;padding:9px;background:#241d1b;touch-action:manipulation}
+body.village #bag{bottom:calc(var(--bot) + 72px)}
+.icon{display:inline-block}
+.icon svg{display:block;width:100%;height:100%}
+.badge{position:absolute;right:-4px;top:-5px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--amber);color:#1b120a;font:400 16px/21px var(--display);text-align:center}
+.badge.new{min-width:0;width:13px;height:13px;padding:0;right:-2px;top:-3px;border:2px solid var(--ink)}
 #tonic{position:fixed;left:16px;bottom:var(--bot);width:70px;height:70px;border-radius:50%;background:#1e2a1f;border-color:#4f7a52;padding:0;font-size:15px;line-height:1.1;touch-action:none}
 #tonic b{display:block;font-weight:400;font-size:22px;color:#9fe0a5}
 #buildbtn{position:fixed;left:16px;bottom:var(--bot);min-height:58px;border-radius:30px;padding:0 24px;font-size:21px;background:#241d1b}
 #hint{position:fixed;left:16px;right:16px;bottom:calc(var(--bot) + 178px);text-align:center;font-size:17px;line-height:1.3;pointer-events:none;text-shadow:0 1px 4px #000,0 0 10px #000;transition:opacity .4s}
+body.two #hint{bottom:calc(var(--bot) + 232px)}
 #banner{position:fixed;left:14px;right:14px;top:27%;text-align:center;pointer-events:none;opacity:0;transition:opacity .45s}
 #banner.on{opacity:1}
 #banner h2{font:400 30px/1.1 var(--display);text-shadow:0 2px 4px #000,0 0 14px #000;text-wrap:balance}
@@ -112,6 +140,63 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 .empty{color:var(--ash);font-size:15px;padding:8px 0}
 .note-line{display:block;width:100%;text-align:left;margin:5px 0}
 
+.row .named{display:flex;align-items:center;gap:8px}
+.row .named .icon{width:30px;height:30px;flex:none}
+.wide{width:100%;margin:12px 0 6px;font-size:16px}
+
+/* satchel */
+.sheet.tall{height:88%;max-height:88%}
+.sheet.tall header{padding-bottom:0}
+.sheet.tall .scroll{flex:1}
+.sheet nav.tabs{padding:10px 0 9px;gap:5px;overflow:visible}
+.sheet nav.tabs button{position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:4px;padding:5px 4px;min-height:42px;font-size:15px}
+.sheet nav.tabs .icon{width:20px;height:20px}
+.sheet nav.tabs .badge:not(.new){right:-5px;top:-9px;min-width:20px;height:20px;font-size:14px;line-height:19px}
+.slots{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding-bottom:19px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:7px;padding:4px 0 10px}
+.cell{position:relative;min-height:0;aspect-ratio:1;padding:4px;border:1px solid var(--line);border-bottom:3px solid var(--c,var(--line));border-radius:7px;touch-action:manipulation}
+.cell .icon,.cell svg{width:100%;height:100%}
+.cell[aria-pressed=true]{background:#3f2c1d;border-color:var(--amber)}
+.cell small{position:absolute;left:-4px;right:-4px;top:calc(100% + 3px);font:400 13px/1 var(--body);color:var(--ash)}
+.cell .dot{position:absolute;right:4px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--amber)}
+.cell em{position:absolute;right:3px;bottom:1px;font:400 14px/1 var(--body);color:#9fe08a;text-shadow:0 1px 2px #000,0 0 4px #000}
+.sums{display:grid;grid-template-columns:repeat(4,1fr);margin-top:8px;border:1px solid var(--line);border-radius:7px;text-align:center;font-size:13px;line-height:1.1;color:var(--ash);padding:5px 0}
+.sums b{display:block;font:400 18px/1.15 var(--display);color:var(--bone);font-variant-numeric:tabular-nums}
+#pdetail{padding:9px 18px 1px;border-top:1px solid var(--line)}
+#pdetail:empty{display:none}
+#pdetail .chips{max-width:none;padding-top:7px;align-items:center}
+#pdetail .was{font-size:15px;color:var(--ash);margin-right:3px}
+.about{display:flex;gap:12px;align-items:flex-start}
+.about h2{font:400 21px/1.1 var(--display);color:var(--c)}
+.about h2 small{font:400 14px var(--body);color:var(--ash);margin-left:8px}
+.about p{font-size:15.5px;line-height:1.27;margin-top:3px}
+.about .quote{font-size:15px;margin-top:2px}
+.about .next{font-weight:400;color:var(--amber);white-space:nowrap}
+.icon.big{flex:none;width:58px;height:58px;padding:6px;border:2px solid var(--c,var(--edge));border-radius:9px;background:var(--soot)}
+.icon.round{border-radius:50%}
+.chip.up{color:#a9dd92;border-color:#4f7a52}
+.chip.down{color:#ff9a80;border-color:#7a3b30}
+.pick{min-width:44px;min-height:38px;padding:4px 12px}
+.pick[aria-pressed=true]{background:#4a3524;border-color:var(--amber)}
+.level h2{font:400 22px var(--display);display:flex;justify-content:space-between;align-items:baseline}
+.level small{font:400 15px var(--body);color:var(--amber)}
+.roots{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.root{display:flex;flex-direction:column;align-items:center}
+.root h3 small{font:400 14px var(--body);color:var(--ash);margin-left:5px}
+.skill{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;min-height:0;padding:11px 2px 3px;border:none;background:none;font-size:15px;line-height:1.05}
+.skill+.skill::before{content:'';position:absolute;left:50%;top:-4px;height:14px;width:2px;margin-left:-1px;background:var(--edge)}
+.skill .icon{width:54px;height:54px;padding:6px;border:2px solid var(--line);border-radius:10px;background:var(--soot)}
+.skill.able .icon{border-radius:50%}
+.skill.has .icon{background:#3b2a1c;border-color:var(--edge)}
+.skill.can .icon{border-color:var(--amber)}
+.skill.shut .icon,.skill.shut b{opacity:.42}
+.skill[aria-pressed=true] .icon{box-shadow:0 0 0 3px rgba(233,161,60,.5)}
+.skill b{font-weight:400}
+.pips{font-style:normal;font-size:10px;letter-spacing:2px;color:var(--amber)}
+.slide{display:grid;grid-template-columns:70px 1fr 36px;align-items:center;gap:10px;padding:13px 0;font:400 19px var(--display)}
+.slide input{width:100%;height:34px;accent-color:var(--amber);touch-action:pan-y}
+.slide output{font:400 16px var(--body);text-align:right;font-variant-numeric:tabular-nums}
+
 /* gate map */
 .place{border:1px solid var(--edge);border-radius:8px;padding:12px 14px;margin:8px 0;background:var(--soot)}
 .place h2{font:400 23px var(--display);display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -130,6 +215,9 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 .find{width:100%;max-width:340px;background:var(--ink);border:2px solid var(--c,#888);border-radius:8px;padding:18px;text-align:center;box-shadow:0 0 34px color-mix(in srgb,var(--c,#888) 45%,transparent)}
 .find h2{font:400 26px var(--display);color:var(--c)}
 .find p{font-size:16px;line-height:1.35;margin-top:4px}
+.find .icon.big{width:78px;height:78px;margin-bottom:8px}
+.find .go{font-size:17px;padding:9px}
+.learned .bar{margin-top:4px;max-width:220px}
 .find .was{color:var(--ash);font-size:14px;margin-top:10px}
 .find .two{display:flex;gap:8px;margin-top:14px}
 .find .two button{flex:1}
@@ -171,7 +259,8 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 <div id="vtop" hidden><div class="chips" id="stock"></div><button class="mute">Mute</button></div>
 <div id="rtop" hidden>
   <div class="vitals">
-    <div class="bar" role="img" aria-label="Health"><i id="hpfill"></i></div>
+    <div class="bar" role="img" aria-label="Health"><i id="hpfill"></i><i id="wardfill"></i></div>
+    <div class="xp" role="img" aria-label="Level and experience"><b id="level">1</b><div class="bar thin"><i id="xpfill"></i></div></div>
     <div id="satchel"></div>
     <div id="loot"></div>
     <div id="creep" hidden>creeping</div>
@@ -187,6 +276,9 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 <div id="hint" hidden></div>
 <button id="lunge" hidden aria-label="Lunge"><span>Lunge<em id="charges">●●</em></span></button>
 <button id="tonic" hidden aria-label="Drink a tonic"><b id="tonics">1</b>tonic</button>
+<button id="art0" class="art" hidden></button>
+<button id="art1" class="art" hidden></button>
+<button id="bag" hidden aria-label="Satchel"><b class="badge" hidden></b></button>
 <button id="act" hidden><i></i><span></span></button>
 <button id="buildbtn" hidden>Build</button>
 
@@ -195,8 +287,9 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 
 <div id="panel" class="veil" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ptitle">
-    <header><h1 id="ptitle"></h1><p class="quote" id="pquote"></p><div class="chips" id="pstock"></div></header>
+    <header><h1 id="ptitle"></h1><p class="quote" id="pquote"></p><div class="chips" id="pstock"></div><nav class="tabs" id="ptabs"></nav></header>
     <div class="scroll" id="pbody"></div>
+    <div id="pdetail"></div>
     <footer id="pfoot"></footer>
   </div>
 </div>
@@ -210,6 +303,7 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
       <li><b>Drag</b> to walk. A gentle push creeps.</li>
       <li><b>Flick</b>, or tap Lunge, to cut through. Your blade swings on its own.</li>
       <li>Leave by the <b>main gate</b>. Get back to the lantern to keep your loot.</li>
+      <li>Open your <b>satchel</b> to choose what you wear and what you learn.</li>
     </ul>
     <button class="go" id="enter" disabled>Raising the dead</button>
     <button class="quiet" id="fresh" hidden>Start over</button>

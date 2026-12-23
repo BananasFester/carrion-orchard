@@ -1,22 +1,26 @@
 // A raid: walk a hand-made place, open things, fight what guards them, get home.
 import {renderer, THREE, V3, $, rand, irand, pick, clamp, turn, seeded, scene, camera, Actor, PROPS, MATS, TEX, prop, bakeStatic, disposeTree,
-  glow, blob, groundTexture, lightPool, lamp, aim, shake, say, sfx, spray, stain, slash, streak, clearFx, pushOut, toScreen} from './core.js';
-import {G, persist, stats, gearById, rollGear, makeGear, RARITY, WEAPONS, NOTES, addGear, MAT_NAMES, MAT_COLOR} from './items.js';
+  glow, blob, groundTexture, lightPool, lamp, aim, shake, say, spray, stain, slash, streak, clearFx, pushOut, toScreen} from './core.js';
+import {G, SLOTS, persist, stats, wornGear, setWorn, trimStash, rollGear, makeGear, RARITY, WEAPONS, NOTES, MAT_NAMES, MAT_COLOR} from './items.js';
+import {gainXp, levelOf} from './skills.js';
+import * as Arts from './abilities.js';
+import {sfx, soundscape, bossMusic, hushMusic, fightNear} from './audio.js';
 import {hero, spawnHero, walk, locomotion, place, confine, equip} from './hero.js';
 import {AREAS} from './areas.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const R = {on: false, events: {banner() {}, note() {}, gear() {}, end() {}}};
+export const R = {on: false, events: {banner() {}, note() {}, gear() {}, level() {}, end() {}}};
 
 /* ---------- what walks here ---------- */
+// xp: what it teaches you. voice: how it sounds idling, and cry: when it goes for you (sound, pitch)
 const KIND = {
-  minion: {model: 'minion', tint: '#bfb49c', height: 1.95, hp: 3, speed: 2.7, sight: 7.5, walk: 'Walking_D_Skeletons', ref: 1.5, atk: 'Unarmed_Melee_Attack_Punch_A', type: 'arc', windup: 0.55, reach: 1.6, dmg: 11, cd: 0.9, bone: 1, weight: 1},
-  runner: {model: 'runner', tint: '#93a276', height: 1.9, hp: 2.6, speed: 3.9, sight: 8.5, walk: 'Running_C', ref: 4.2, atk: '1H_Melee_Attack_Stab', type: 'dash', windup: 0.55, reach: 3.8, dmg: 12, cd: 1.6, bone: 1, weight: 1},
-  brute:  {model: 'brute', tint: '#a07c6c', height: 2.95, hp: 17, speed: 2.1, sight: 7.5, walk: 'Walking_D_Skeletons', ref: 1.9, atk: '2H_Melee_Attack_Chop', type: 'slam', windup: 0.95, reach: 2.7, radius: 2.3, dmg: 28, cd: 1.3, bone: 5, weight: 3, heart: 1},
-  caster: {model: 'caster', tint: '#948fc4', height: 2.05, hp: 3.2, speed: 2.4, sight: 9.5, walk: 'Walking_D_Skeletons', ref: 1.5, atk: 'Spellcast_Shoot', type: 'orb', windup: 0.8, reach: 8.5, dmg: 13, cd: 2.3, bone: 2, weight: 1},
-  miller: {model: 'brute', tint: '#6f93a0', height: 4.1, hp: 100, speed: 2.4, sight: 12, walk: 'Walking_D_Skeletons', ref: 2.4, atk: '2H_Melee_Attack_Chop', type: 'boss', windup: 1.05, reach: 3.4, radius: 3.3, dmg: 32, cd: 1.0, bone: 14, weight: 8},
+  minion: {model: 'minion', tint: '#bfb49c', height: 1.95, hp: 3, speed: 2.7, sight: 7.5, walk: 'Walking_D_Skeletons', ref: 1.5, atk: 'Unarmed_Melee_Attack_Punch_A', type: 'arc', windup: 0.55, reach: 1.6, dmg: 11, cd: 0.9, bone: 1, weight: 1, xp: 4, voice: ['groan', 1], cry: ['groan', 1.15]},
+  runner: {model: 'runner', tint: '#93a276', height: 1.9, hp: 2.6, speed: 3.9, sight: 8.5, walk: 'Running_C', ref: 4.2, atk: '1H_Melee_Attack_Stab', type: 'dash', windup: 0.55, reach: 3.8, dmg: 12, cd: 1.6, bone: 1, weight: 1, xp: 5, voice: ['snarl', 0.8], cry: ['snarl', 1.05]},
+  brute:  {model: 'brute', tint: '#a07c6c', height: 2.95, hp: 17, speed: 2.1, sight: 7.5, walk: 'Walking_D_Skeletons', ref: 1.9, atk: '2H_Melee_Attack_Chop', type: 'slam', windup: 0.95, reach: 2.7, radius: 2.3, dmg: 28, cd: 1.3, bone: 5, weight: 3, heart: 1, xp: 20, voice: ['groan', 0.68], cry: ['roar', 1]},
+  caster: {model: 'caster', tint: '#948fc4', height: 2.05, hp: 3.2, speed: 2.4, sight: 9.5, walk: 'Walking_D_Skeletons', ref: 1.5, atk: 'Spellcast_Shoot', type: 'orb', windup: 0.8, reach: 8.5, dmg: 13, cd: 2.3, bone: 2, weight: 1, xp: 7, voice: ['groan', 1.3], cry: ['cast', 1]},
+  miller: {model: 'brute', tint: '#6f93a0', height: 4.1, hp: 100, speed: 2.4, sight: 12, walk: 'Walking_D_Skeletons', ref: 2.4, atk: '2H_Melee_Attack_Chop', type: 'boss', windup: 1.05, reach: 3.4, radius: 3.3, dmg: 32, cd: 1.0, bone: 14, weight: 8, xp: 150, voice: ['groan', 0.5], cry: ['roar', 0.72]},
 };
-const TIER = [{hp: 1, dmg: 1}, {hp: 1.3, dmg: 1.2}, {hp: 1.55, dmg: 1.35}];
+const TIER = [{hp: 1, dmg: 1, xp: 1}, {hp: 1.45, dmg: 1.4, xp: 1.5}, {hp: 1.8, dmg: 1.5, xp: 2}];
 const LIMBS = ['ArmLeft', 'ArmRight', 'Head', 'LegLeft', 'LegRight'];
 
 /* ---------- building the place ---------- */
@@ -100,6 +104,7 @@ function featureLayer(area) {
       g.fillStyle = gr; g.beginPath(); g.arc(X(x), Z(z), rad * k, 0, 7); g.fill();
     },
     floor(x, z, w, d, color) {
+      R.paved.push([x, z, x + w, z + d]);
       g.fillStyle = color; g.fillRect(X(x), Z(z), w * k, d * k);
       const size = 1.6;
       g.strokeStyle = 'rgba(8,6,8,.5)'; g.lineWidth = 2;
@@ -313,12 +318,12 @@ function builder(area) {
 export function startRaid(id) {
   stopRaid();
   const area = AREAS[id];
-  const weapon = gearById(G.save.weapon), charm = gearById(G.save.charm);
-  const st = stats(weapon, charm);
+  const worn = wornGear(), st = stats(worn);
   Object.assign(R, {
     on: true, id, area, root: new THREE.Group(), colliders: [], acts: [], pois: [], lights: [], ripples: [], props: [], pending: [],
-    enemies: [], corpses: [], gibs: [], pickups: [], orbs: [], teles: [], opening: [], rising: [], textures: [], exit: null,
-    st, weapon, charm, before: {weapon: G.save.weapon, charm: G.save.charm}, hp: st.maxHp, charges: 2, recharge: 0, swing: null, swingCd: 0, lunge: null, unhurt: 9, hurtGlow: 0, alt: 0,
+    enemies: [], corpses: [], gibs: [], pickups: [], orbs: [], teles: [], opening: [], rising: [], textures: [], paved: [], exit: null,
+    st, worn, brought: {...worn}, hp: st.maxHp, charges: st.charges, recharge: 0, swing: null, swingCd: 0, lunge: null, unhurt: 9, hurtGlow: 0, alt: 0,
+    arts: Arts.fresh(), spared: false, guard: 0, xp0: G.save.xp,
     bag: {t: 0, s: 0, b: 0, c: 0, h: 0, tonics: 0, gear: [], notes: [], keys: []},
     free: st.tonics, action: null, t: 0, wentOut: false, over: false, result: null, carved: 0, newPlaces: [], saidFull: false, mapT: 0, hitStop: 0,
   });
@@ -334,7 +339,7 @@ export function startRaid(id) {
   const A = builder(area);
   area.build(A);
   A.finish();
-  spawnHero(area.start.x, area.start.z, Math.PI, weapon);
+  spawnHero(area.start.x, area.start.z, Math.PI, worn.weapon);
   for (const p of R.pending) makeEnemy(p.kind, p.x, p.z, p.o);
   R.bounds = {x0: size.x0, x1: size.x1, z0: size.z0, z1: size.z1};
   R.cell = 2;
@@ -344,9 +349,12 @@ export function startRaid(id) {
   reveal();
   aim(hero.x, hero.z - 1.6, 1, 1, true);
   updateRaid(0.001, {x: 0, y: 0});
+  soundscape(id);
 }
 export function stopRaid() {
   if (!R.root) return;
+  fightNear(false);
+  Arts.clear();
   for (const e of R.enemies) e.actor.dispose();
   for (const c of R.corpses) c.actor.dispose();
   for (const a of R.props) a.dispose();
@@ -368,7 +376,8 @@ function makeEnemy(kind, x, z, o = {}) {
   if (k.model === 'brute') give('w-skeleton_axe');
   if (k.model === 'caster') give('w-skeleton_staff');
   const hp = k.hp * tier.hp;
-  const e = {kind, k, actor, limbs: actor.limbs, x, z, hx: x, hz: z, to: o.to || null, leg: 1, kx: 0, kz: 0, yaw: o.face || 0, hp, maxHp: hp, dmg: k.dmg * tier.dmg,
+  // held: seconds it is held by the feet. burn: seconds it is still alight
+  const e = {held: 0, burn: 0, xp: k.xp * tier.xp, voice: rand(2, 9), kind, k, actor, limbs: actor.limbs, x, z, hx: x, hz: z, to: o.to || null, leg: 1, kx: 0, kz: 0, yaw: o.face || 0, hp, maxHp: hp, dmg: k.dmg * tier.dmg,
     state: o.state || 'guard', t: 0, cd: rand(0.2, 0.8), flash: 0, lost: new Set(), phase: rand(0.92, 1.08), name: o.name || null, spec: o.spec || null, move: 'slam', summoned: false, dir: {x: 0, z: 1}};
   R.root.add(actor.group);
   actor.group.position.set(x, 0, z);
@@ -378,26 +387,30 @@ function makeEnemy(kind, x, z, o = {}) {
     const a = actor.play('Spawn_Ground_Skeletons', {once: true, speed: 1.6, fade: 0, restart: true});
     e.dur = a.getClip().duration / 1.6;
     spray(x, 0.2, z, '#5b4636', 18, 3);
-    sfx.rise();
+    sfx('rise', {at: e});
   } else { actor.play('Idle_Combat', {fade: 0}); actor.mixer.update(rand(0, 1)); }
   R.enemies.push(e);
   return e;
 }
-const awake = e => e.state !== 'sleep' && e.state !== 'rise' && e.state !== 'guard' && e.state !== 'patrol' && e.state !== 'return';
+export const awake = e => e.state !== 'sleep' && e.state !== 'rise' && e.state !== 'guard' && e.state !== 'patrol' && e.state !== 'return';
+const speak = (e, [name, rate], vol = 1) => sfx(name, {at: e, rate, vol});
 function wake(e) {
   if (e.state !== 'sleep') return;
   e.state = 'wake'; e.t = 0;
   const a = e.actor.play('Skeletons_Awaken_Floor', {once: true, speed: 1.6, fade: 0.05, restart: true});
   e.dur = a.getClip().duration / 1.6;
   spray(e.x, 0.3, e.z, '#8b7a64', 12, 2.4);
-  sfx.rise();
+  sfx('rise', {at: e});
 }
-function notice(e) {
+export function notice(e, alone) {   // alone: it tells nobody
   if (e.state === 'sleep') { wake(e); return; }
   if (e.state !== 'guard' && e.state !== 'patrol' && e.state !== 'return') return;
   e.state = 'alert'; e.t = 0;
   say('!', e.x, e.k.height + 0.3, e.z, 'bad');
   e.actor.play('Idle_Combat');
+  sfx('notice', {at: e, rate: e.k.weight > 2 ? 0.75 : 1});
+  if (e.kind === 'miller') { bossMusic(true); sfx('miller'); } else if (e.name) { sfx('dread'); sfx('scream', {at: e, wait: 0.25}); }
+  if (alone) return;
   for (const o of R.enemies) {
     if (o === e) continue;
     const d = Math.hypot(o.x - e.x, o.z - e.z);
@@ -406,12 +419,12 @@ function notice(e) {
   }
 }
 function sees(e, dx, dz, d) {
-  let sight = e.k.sight * (hero.sneak ? 0.55 : 1);
+  let sight = e.k.sight * (1 - R.st.quiet) * (hero.sneak ? 0.55 : 1);
   if ((Math.sin(e.yaw) * dx + Math.cos(e.yaw) * dz) / d < -0.25) sight *= hero.sneak ? 0.25 : 0.55;
   return d < sight && !blocked(e.x, e.z, hero.x, hero.z);
 }
 // is there a wall between two points?
-function blocked(ax, az, bx, bz) {
+export function blocked(ax, az, bx, bz) {
   for (const c of R.colliders) {
     if (!c.wall) continue;
     const cos = Math.cos(c.a), sin = Math.sin(c.a);
@@ -425,6 +438,7 @@ function blocked(ax, az, bx, bz) {
 }
 function stepToward(e, tx, tz, sp, dt, anim = true) {
   const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 0.001;
+  if (e.held > 0) { e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 5); e.actor.play('Idle_Combat', {speed: 1.7}); return; }   // it pulls, and goes nowhere
   const px = e.x, pz = e.z;
   e.x += dx / d * sp * dt; e.z += dz / d * sp * dt;
   pushOut(e, e.kind === 'miller' ? 1.1 : e.kind === 'brute' ? 0.7 : 0.4, R.colliders);
@@ -460,38 +474,54 @@ function aimTele(t) {
   t.m.rotation.y = yaw;
 }
 function dropTele(t) { t.m.parent && t.m.parent.remove(t.m); t.m.geometry.dispose(); t.m.material.dispose(); }
+function endTele(e) { if (e.tele) { dropTele(e.tele); R.teles.splice(R.teles.indexOf(e.tele), 1); e.tele = null; } }
+const stout = e => e.kind === 'miller' ? 0.4 : e.kind === 'brute' ? 0.7 : 1;   // the big ones shake things off sooner
+export function blind(e, seconds) {
+  if (!awake(e)) notice(e, true);
+  endTele(e);
+  e.state = 'blind'; e.t = 0; e.dur = seconds * stout(e);
+  e.actor.play('Idle_Combat', {speed: 0.4});
+}
+export function grip(e, seconds) {
+  if (!awake(e)) notice(e);
+  e.held = Math.max(e.held, seconds * stout(e));
+  e.kx = e.kz = 0;
+  if (e.state === 'dash' || (e.state === 'windup' && e.type === 'dash')) { endTele(e); e.state = 'recover'; e.t = 0; e.dur = 0.4; e.actor.play('Idle_Combat'); }
+}
 
 function startAttack(e, dx, dz, d) {
   const k = e.k;
+  if (e.held > 0 && (k.type === 'dash' || (k.type === 'boss' && d > 4.2))) { stepToward(e, hero.x, hero.z, 0, 1 / 30); return; }   // nothing to push off from
   e.state = 'windup'; e.t = 0; e.hit = false;
   e.dir.x = dx / d; e.dir.z = dz / d;
   let type = k.type;
-  if (type === 'boss') { e.move = d > 4.2 ? 'dash' : (e.move === 'slam' && Math.random() < 0.35 ? 'dash' : 'slam'); type = e.move; }
+  if (type === 'boss') { e.move = d > 4.2 ? 'dash' : (e.move === 'slam' && !(e.held > 0) && Math.random() < 0.35 ? 'dash' : 'slam'); type = e.move; }
   e.windup = k.windup * (type === 'dash' && k.type === 'boss' ? 0.85 : 1);
   if (type === 'dash') e.len = k.type === 'boss' ? 9 : 4.6;
   const anim = type === 'dash' && k.type === 'boss' ? '2H_Melee_Attack_Spin' : k.atk;
   const clip = e.actor.clips[anim];
   e.actor.play(anim, {once: true, speed: clip.duration * 0.55 / e.windup, fade: 0.08, restart: true});
-  if (type === 'orb') sfx.cast();
-  else e.tele = telegraph(e, type, e.windup);
+  speak(e, k.cry);
+  if (type !== 'orb') e.tele = telegraph(e, type, e.windup);
   e.type = type;
 }
 function strike(e) {
   const dx = hero.x - e.x, dz = hero.z - e.z, d = Math.hypot(dx, dz) || 0.001;
-  if (e.tele) { dropTele(e.tele); R.teles.splice(R.teles.indexOf(e.tele), 1); e.tele = null; }
+  endTele(e);
   e.state = 'recover'; e.t = 0; e.dur = 0.55;
   if (e.type === 'arc') {
+    sfx('swing', {at: e, rate: 0.8});
     if (d < e.k.reach + 0.45 && (dx * e.dir.x + dz * e.dir.z) / d > 0.4) hurtHero(e.dmg);
   } else if (e.type === 'slam') {
     const cx = e.x + e.dir.x * 1.6, cz = e.z + e.dir.z * 1.6;
     if (Math.hypot(hero.x - cx, hero.z - cz) < e.k.radius + 0.15) hurtHero(e.dmg);
     spray(cx, 0.2, cz, '#8b7a64', 34, 5.5);
-    sfx.thud(); shake(0.45);
+    sfx('thud', {at: e, rate: e.kind === 'miller' ? 0.8 : 1}); shake(0.45);
     e.dur = 0.9;
   } else if (e.type === 'dash') {
     e.state = 'dash'; e.t = 0; e.hit = false;
     e.dashTime = e.kind === 'miller' ? 0.6 : 0.3;
-    sfx.swing();
+    sfx('heave', {at: e, rate: e.kind === 'miller' ? 0.7 : 1});
   } else if (e.type === 'orb') {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({color: '#e8b8ff'}));
     m.add(glow(0, 0, 0, 1.9, '#a55cff', 0.9));
@@ -505,8 +535,10 @@ function strike(e) {
 function updateEnemy(e, dt) {
   const k = e.k, dx = hero.x - e.x, dz = hero.z - e.z, d = Math.hypot(dx, dz) || 0.001, dead = R.hp <= 0;
   e.t += dt; e.cd -= dt;
+  e.held = Math.max(0, e.held - dt); e.burn = Math.max(0, e.burn - dt);
+  if (e.state !== 'sleep' && (e.voice -= dt) <= 0) { e.voice = rand(5, 12); speak(e, k.voice, awake(e) ? 0.8 : 0.55); }
   switch (e.state) {
-    case 'sleep': if (!dead && d < (hero.sneak ? 1.5 : 3.2)) wake(e); return;
+    case 'sleep': if (!dead && d < (hero.sneak ? 1.5 : 3.2) * (1 - R.st.quiet)) wake(e); return;
     case 'wake': case 'rise': if (e.t >= e.dur) { e.state = 'chase'; e.t = 0; } return;
     case 'guard':
       if (!dead && sees(e, dx, dz, d)) notice(e);
@@ -520,7 +552,7 @@ function updateEnemy(e, dt) {
       return;
     }
     case 'return':
-      if (!dead && d < 4 && sees(e, dx, dz, d)) { e.state = 'chase'; return; }
+      if (!dead && d < 4 && sees(e, dx, dz, d)) { e.state = 'chase'; if (e.kind === 'miller') bossMusic(true); return; }
       stepToward(e, e.hx, e.hz, k.speed, dt);
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * 0.2);
       if (Math.hypot(e.hx - e.x, e.hz - e.z) < 0.8) { e.state = e.to ? 'patrol' : 'guard'; e.hp = e.maxHp; }
@@ -530,6 +562,7 @@ function updateEnemy(e, dt) {
       if (e.t > 0.4) e.state = 'chase';
       return;
     case 'stagger': if (e.t > 0.42) e.state = 'chase'; return;
+    case 'blind': if (e.t >= e.dur) { e.state = 'chase'; e.t = 0; } return;
     case 'recover': if (e.t >= e.dur) { e.state = 'chase'; e.actor.play('Idle_Combat'); } return;
     case 'windup':
       if (e.t < e.windup * 0.45) { e.dir.x = dx / d; e.dir.z = dz / d; }
@@ -550,11 +583,11 @@ function updateEnemy(e, dt) {
   // chasing
   if (dead) { e.actor.play('Idle_Combat'); return; }
   const far = Math.hypot(e.x - e.hx, e.z - e.hz);
-  if ((far > 17 && d > 5) || d > 22) { e.state = 'return'; return; }
+  if ((far > 17 && d > 5) || d > 22) { e.state = 'return'; if (e.kind === 'miller') bossMusic(false); return; }
   if (e.kind === 'miller' && !e.summoned && e.hp < e.maxHp * 0.5) {
     e.summoned = true;
     say('"Draw your lots."', e.x, k.height, e.z, 'bad');
-    sfx.bell();
+    sfx('toll'); sfx('miller', {at: e, wait: 0.4});
     for (const sx of [-1, 1]) makeEnemy('minion', e.x + sx * 3.2, e.z + 2, {state: 'rise'});
   }
   if (k.type === 'orb') {
@@ -572,20 +605,20 @@ function updateEnemy(e, dt) {
 }
 
 /* ---------- the carver's blows ---------- */
-const hittable = e => e.state !== 'rise' || e.t > e.dur * 0.5;
-const girth = e => e.kind === 'miller' ? 1.1 : e.kind === 'brute' ? 0.55 : 0.15;
+export const hittable = e => e.state !== 'rise' || e.t > e.dur * 0.5;
+export const girth = e => e.kind === 'miller' ? 1.1 : e.kind === 'brute' ? 0.55 : 0.15;
 function startSwing(target) {
   const w = R.st.w;
   hero.yaw = Math.atan2(target.x - hero.x, target.z - hero.z);
-  R.swingCd = w.cd;
+  R.swingCd = R.st.cd;
   R.swing = {t: 0, hit: false};
-  hero.actor.play(w.anim[R.alt++ % w.anim.length], {part: 'up', once: true, speed: w.speed, fade: 0.05, restart: true});
+  hero.actor.play(w.anim[R.alt++ % w.anim.length], {part: 'up', once: true, speed: w.speed / R.st.pace, fade: 0.05, restart: true});
 }
 function swingHit() {
   const st = R.st, w = st.w, fx = Math.sin(hero.yaw), fz = Math.cos(hero.yaw);
   slash(hero.x, hero.z, hero.yaw, st.reach);
   if (w.two) slash(hero.x, hero.z, hero.yaw + 0.7, st.reach * 0.92);
-  sfx.swing();
+  sfx(w.two ? 'heave' : 'swing');
   const near = R.enemies.filter(hittable).map(e => ({e, d: Math.hypot(e.x - hero.x, e.z - hero.z)}))
     .filter(o => o.d < st.reach + girth(o.e) && ((o.e.x - hero.x) * fx + (o.e.z - hero.z) * fz) / (o.d || 1) > (w.two ? -0.25 : 0.15))
     .sort((a, b) => a.d - b.d).slice(0, w.hits);
@@ -593,7 +626,7 @@ function swingHit() {
   for (const o of R.orbs) if (Math.hypot(o.m.position.x - hero.x, o.m.position.z - hero.z) < st.reach + 0.3) { o.life = 0; spray(o.m.position.x, 1.1, o.m.position.z, '#c79bff', 10, 3); }
 }
 export function lunge(dx, dz) {
-  if (!R.on || R.over || R.lunge || R.charges < 1) return false;
+  if (!R.on || R.over || R.lunge || R.charges < 1 || R.arts.spin) return false;
   let len = Math.hypot(dx || 0, dz || 0);
   if (len < 0.2) {
     const s = R.stick || {x: 0, y: 0};
@@ -601,7 +634,7 @@ export function lunge(dx, dz) {
     len = Math.hypot(dx, dz);
   }
   dx /= len; dz /= len;
-  if (R.charges === 2) R.recharge = 0;
+  if (R.charges === R.st.charges) R.recharge = 0;
   R.charges--;
   R.action = null;
   hero.yaw = Math.atan2(dx, dz);
@@ -609,7 +642,7 @@ export function lunge(dx, dz) {
   R.swing = null;
   hero.actor.play('Dodge_Forward', {part: 'lo', once: true, speed: 1.6, fade: 0.04, restart: true});
   hero.actor.play(R.st.w.two ? '2H_Melee_Attack_Slice' : 'Dualwield_Melee_Attack_Slice', {part: 'up', once: true, speed: 2.6, fade: 0.04, restart: true});
-  sfx.lunge();
+  sfx('lunge');
   return true;
 }
 function lungeStep(dt) {
@@ -623,7 +656,7 @@ function lungeStep(dt) {
     const u = clamp(((e.x - px) * vx + (e.z - pz) * vz) / l2, 0, 1);
     if (Math.hypot(e.x - px - vx * u, e.z - pz - vz * u) > 1.05 + girth(e)) continue;
     L.hit.add(e);
-    if (hurtEnemy(e, 3 * R.st.dmg, L.dx, L.dz, true)) L.kills++;
+    if (hurtEnemy(e, 3 * R.st.dmg * R.st.lunge, L.dx, L.dz, true)) L.kills++;
   }
   if (L.t >= 0.2) {
     streak(L.x0, L.z0, Math.atan2(L.dx, L.dz), Math.hypot(hero.x - L.x0, hero.z - L.z0));
@@ -633,45 +666,53 @@ function lungeStep(dt) {
     locomotion(1);
   }
 }
-function hurtEnemy(e, amount, dx, dz, carve) {
+export function hurtEnemy(e, amount, dx, dz, carve, burning) {
   // a sleeper or an unaware guard takes a much harder cut
   const unaware = e.state === 'sleep' || e.state === 'guard' || e.state === 'patrol';
-  if (unaware) { amount *= 2; say('unawares', e.x, e.k.height + 0.2, e.z, 'good'); }
+  if (unaware && !burning) { amount *= R.st.ambush; say('unawares', e.x, e.k.height + 0.2, e.z, 'good'); }
+  if (e.state === 'blind' || e.held > 0 || e.burn > 0) amount *= R.st.expose;
   e.hp -= amount;
   e.flash = 0.1;
   const heavy = e.kind === 'brute' || e.kind === 'miller';
-  const push = e.kind === 'miller' ? 0.3 : heavy ? 1.2 : carve ? 3 : 5;
+  const push = burning || e.held > 0 ? 0 : e.kind === 'miller' ? 0.3 : heavy ? 1.2 : carve ? 3 : 5;
   e.kx += dx * push; e.kz += dz * push;
-  spray(e.x, e.k.height * 0.55, e.z, '#b9ab8f', carve ? 8 : 5, 3.4, dx * 0.6, dz * 0.6);
-  spray(e.x, e.k.height * 0.5, e.z, '#8c1a12', carve ? 16 : 5, 3.6, dx * 0.7, dz * 0.7);
+  if (burning) spray(e.x, e.k.height * 0.4, e.z, '#ff9a36', 3, 2.6);
+  else {
+    spray(e.x, e.k.height * 0.55, e.z, '#b9ab8f', carve ? 8 : 5, 3.4, dx * 0.6, dz * 0.6);
+    spray(e.x, e.k.height * 0.5, e.z, '#8c1a12', carve ? 16 : 5, 3.6, dx * 0.7, dz * 0.7);
+  }
   if (carve) { R.hitStop = 0.055; shake(0.22); stain(e.x + dx * 0.6, e.z + dz * 0.6, rand(0.55, 0.95)); }
   if (e.hp <= 0) { kill(e, dx, dz, carve); return true; }
   if (unaware) notice(e);
+  if (burning) return false;
   const sever1 = () => {
     const left = ['ArmLeft', 'ArmRight'].filter(n => e.limbs[n] && !e.lost.has(n));
-    if (left.length) { sever(e, pick(left), dx, dz); sfx.carve(); return true; }
+    if (left.length) { sever(e, pick(left), dx, dz); return true; }
     return false;
   };
   if (carve) {
+    sfx('carve', {at: e});
     sever1();
-    if (!heavy) { e.state = 'stagger'; e.t = 0; e.actor.play('Hit_A', {once: true, speed: 1.4, fade: 0.05, restart: true}); if (e.tele) { dropTele(e.tele); R.teles.splice(R.teles.indexOf(e.tele), 1); e.tele = null; } }
+    if (!heavy) { endTele(e); if (e.state !== 'blind') { e.state = 'stagger'; e.t = 0; } e.actor.play('Hit_A', {once: true, speed: 1.4, fade: 0.05, restart: true}); }
   } else {
-    sfx.hit();
+    sfx('hit', {at: e});
     if (R.st.w.sever && Math.random() < 0.3) sever1();
   }
   return false;
 }
 function kill(e, dx, dz, carve) {
   R.enemies.splice(R.enemies.indexOf(e), 1);
-  if (e.tele) { dropTele(e.tele); R.teles.splice(R.teles.indexOf(e.tele), 1); e.tele = null; }
+  endTele(e);
   e.actor.mat.emissive.set(0, 0, 0);
   R.carved++;
   const free = LIMBS.filter(n => e.limbs[n] && !e.lost.has(n)).sort(() => Math.random() - 0.5);
   free.sort((a, b) => (/Leg/.test(a) ? 1 : 0) - (/Leg/.test(b) ? 1 : 0));
   const cut = Math.min(free.length, carve ? 2 + (e.k.weight > 2 ? 2 : Math.random() < 0.4 ? 1 : 0) : 1);
   for (let i = 0; i < cut; i++) sever(e, free[i], dx, dz);
-  sfx.carve();
+  sfx('carve', {at: e});
+  sfx('moan', {at: e, rate: e.k.voice[1], wait: 0.05});
   shake(carve ? 0.3 : 0.15);
+  gain(e.xp);
   let bones = e.k.bone + R.st.marrow + (carve && Math.random() < 0.6 ? 1 : 0);
   drop('b', bones, e.x, e.z);
   if (e.k.heart) drop('h', e.k.heart, e.x, e.z);
@@ -682,15 +723,24 @@ function kill(e, dx, dz, carve) {
   R.corpses.push({actor: e.actor, t: 0});
   if (e.kind === 'miller') {
     G.save.bossDead = true; persist();
-    R.hitStop = 0.25; shake(0.6); sfx.bell();
+    R.hitStop = 0.25; shake(0.6); bossMusic(false); sfx('down');
     R.events.banner('The Miller is still', 'He kept the cup. Something was under it.');
     loot(e.spec.chest, e.x, e.z);
     if (e.spec.note) setTimeout(() => R.on && readNote(e.spec.note), 2200);
-  } else if (e.name === 'The Choirmaster') R.events.banner('The Choirmaster falls', 'The singing stops.');
+  } else if (e.name === 'The Choirmaster') { sfx('toll'); R.events.banner('The Choirmaster falls', 'The singing stops.'); }
+}
+// what you learn is yours at once, even if you never get home
+function gain(xp) {
+  const level = gainXp(xp);
+  persist();
+  if (!level) return;
+  sfx('level');
+  for (let i = 0; i < 3; i++) spray(hero.x, 0.4 + i * 0.7, hero.z, '#ffd48d', 14, 3.4);
+  R.events.level(level);
 }
 
 /* ---------- pieces that come off ---------- */
-function bake(mesh) {
+export function bake(mesh) {
   mesh.updateWorldMatrix(true, false);
   if (mesh.isSkinnedMesh) mesh.skeleton.update();
   const src = mesh.geometry, pos = src.attributes.position, out = new Float32Array(pos.count * 3), v = new V3();
@@ -726,6 +776,7 @@ function sever(e, name, dx, dz) {
     group.add(new THREE.Mesh(geo, m.material.name === 'Glow' ? eyeMat : mat));
   }
   if (first) return;
+  sfx('crack', {at: e});
   group.position.copy(centre);
   R.root.add(group);
   R.gibs.push({obj: group, t: 0, rest: false,
@@ -760,6 +811,7 @@ const heartMat = new THREE.MeshBasicMaterial({color: '#ff3b2f'});
 const tonicMat = new THREE.MeshBasicMaterial({color: '#7ee08a'});
 const tonicGeo = new THREE.SphereGeometry(0.22, 10, 8);
 const neckGeo = new THREE.CylinderGeometry(0.07, 0.09, 0.22, 8);
+const charmGeo = new THREE.IcosahedronGeometry(0.28), beamGeo = new THREE.CylinderGeometry(0.16, 0.34, 4.5, 10, 1, true);
 function lootModel(kind, extra) {
   if (kind === 't') return prop('m-resource_lumber', 1.1);
   if (kind === 's') return prop('m-rock_single_B', 2.0);
@@ -771,8 +823,9 @@ function lootModel(kind, extra) {
   const g = new THREE.Group(), col = RARITY[extra.rarity].color;
   if (extra.type === 'weapon' && WEAPONS[extra.base].model) { const o = prop(WEAPONS[extra.base].model, 1); o.rotation.z = 0.5; o.position.y = 0.2; g.add(o); }
   else if (extra.type === 'weapon') { const o = prop('w-dagger', 1.2); o.rotation.z = 0.5; o.position.y = 0.2; g.add(o); }
-  else { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28), new THREE.MeshBasicMaterial({color: col})); m.position.y = 0.3; g.add(m); }
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 4.5, 10, 1, true), new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}));
+  else if (extra.type !== 'charm') { const o = prop('m-sack', 5); o.rotation.z = 0.25; o.position.y = 0.05; g.add(o); }   // clothes come as a bundle
+  else { const m = new THREE.Mesh(charmGeo, new THREE.MeshBasicMaterial({color: col})); m.position.y = 0.3; g.add(m); }
+  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}));
   beam.position.y = 2.1;
   g.add(beam, glow(0, 0.4, 0, 2.4, col, 0.7));
   return g;
@@ -807,10 +860,10 @@ export function loot(spec, x, z) {
 }
 function collect(p) {
   const bag = R.bag, at = () => [hero.x, 2.5, hero.z];
-  if (p.kind === 'gear') { bag.gear.push(p.extra); sfx.rare(); R.events.gear(p.extra); return; }
+  if (p.kind === 'gear') { p.extra.fresh = true; bag.gear.push(p.extra); sfx(['find1', 'find1', 'find2', 'find3'][p.extra.rarity]); R.events.gear(p.extra); return; }
   if (p.kind === 'key') {
     bag.keys.push(p.extra);
-    sfx.rare();
+    sfx('key');
     if (p.extra === 'crypt') R.events.banner('The crypt key', "It was buried with the gravedigger's things.");
     else {
       G.save.unlocked[p.extra] = true; persist();
@@ -818,9 +871,9 @@ function collect(p) {
     }
     return;
   }
-  if (p.kind === 'tonic') { bag.tonics += p.val; sfx.grab(); tally('tonic', p.val); return; }
+  if (p.kind === 'tonic') { bag.tonics += p.val; sfx('pluck'); tally('tonic', p.val); return; }
   bag[p.kind] += p.val;
-  if (p.kind === 'c') sfx.coin(); else sfx.grab();
+  sfx(p.kind === 'c' ? 'coin' : p.kind === 'h' ? 'gem' : 'clack');
   tally(p.kind, p.val);
 }
 // gather small pickups into one floating line
@@ -872,16 +925,18 @@ export function doAct() {
   if (!a || R.action || R.lunge) return false;
   if (a.kind === 'crypt' && !R.bag.keys.includes('crypt')) {
     say('Locked. Someone kept the key.', hero.x, 2.8, hero.z, 'bad');
-    sfx.chop();
+    sfx('locked');
     return false;
   }
-  R.action = {a, t: 0, tick: 0};
+  R.action = {a, t: 0, tick: 0, time: a.time * (a.kind === 'exit' || a.kind === 'shrine' ? 1 : R.st.work)};
   R.swing = null;
   hero.yaw = Math.atan2(a.x - hero.x, a.z - hero.z);
   const anim = a.kind === 'note' || a.kind === 'exit' ? null : a.kind === 'node' || a.kind === 'grave' ? '1H_Melee_Attack_Chop' : a.kind === 'shrine' ? 'Use_Item' : 'Interact';
   if (anim) hero.actor.play(anim, {part: 'up', speed: a.kind === 'node' || a.kind === 'grave' ? 1.6 : 1, restart: true});
-  if (a.kind === 'chest' || a.kind === 'coffin') sfx.open();
-  if (a.kind === 'exit') sfx.bell();
+  if (a.kind === 'chest' || a.kind === 'trunk') sfx('open');
+  if (a.kind === 'coffin') sfx('pry');
+  if (a.kind === 'remains') sfx('grab');
+  if (a.kind === 'exit') sfx('bell');
   return true;
 }
 function actionStep(dt, mag) {
@@ -890,18 +945,19 @@ function actionStep(dt, mag) {
   A.t += dt; A.tick -= dt;
   if (A.tick <= 0) {
     A.tick = 0.42;
-    if (a.kind === 'grave') { sfx.dig(); spray(a.x, 0.2, a.z, '#5b4636', 12, 2.8); }
-    if (a.kind === 'node') { sfx.chop(); spray(a.x, 0.6, a.z, a.tint, 9, 2.6); }
+    if (a.kind === 'grave') { sfx('dig'); spray(a.x, 0.2, a.z, '#5b4636', 12, 2.8); }
+    if (a.kind === 'node') { sfx(a.res === 'timber' ? 'chop' : a.res === 'stone' ? 'mine' : 'clack'); spray(a.x, 0.6, a.z, a.tint, 9, 2.6); }
   }
-  if (A.t >= a.time) { R.action = null; finishAct(a); }
+  if (A.t >= A.time) { R.action = null; finishAct(a); }
 }
 function finishAct(a) {
   if (a.kind === 'exit') return finish(true);
   a.used = true;
+  if (['chest', 'trunk', 'coffin', 'grave', 'remains', 'crypt'].includes(a.kind)) gain(2);
   const front = {x: a.x + (hero.x - a.x) * 0.45, z: a.z + (hero.z - a.z) * 0.45};
   const rise = (x, z, kind = 'minion') => { makeEnemy(kind, x, z, {state: 'rise'}); say('Not empty.', x, 2.6, z, 'bad'); };
   if (a.kind === 'chest') { R.opening.push({lid: a.lid, t: 0}); loot(a.loot, front.x, front.z); }
-  else if (a.kind === 'trunk') { a.obj.scale.y *= 0.92; sfx.open(); loot(a.loot, front.x, front.z); }
+  else if (a.kind === 'trunk') { a.obj.scale.y *= 0.92; loot(a.loot, front.x, front.z); }
   else if (a.kind === 'coffin') {
     if (a.lid) R.opening.push({lid: a.lid, t: 0, slide: true});
     if (a.loot === 'skeleton') { rise(front.x, front.z, R.area.tier > 1 ? 'runner' : 'minion'); drop('c', irand(8, 14), front.x, front.z); }
@@ -918,6 +974,7 @@ function finishAct(a) {
   } else if (a.kind === 'node') {
     a.col.off = true;
     a.obj.visible = false;
+    sfx(a.res === 'timber' ? 'snap' : a.res === 'stone' ? 'rubble' : 'crack');
     spray(a.x, 0.7, a.z, a.tint, 26, 3.8);
     drop(a.res === 'timber' ? 't' : a.res === 'stone' ? 's' : 'b', irand(4, 6) + R.area.tier, a.x, a.z);
   } else if (a.kind === 'remains') {
@@ -925,14 +982,14 @@ function finishAct(a) {
     loot(a.loot, front.x, front.z);
   } else if (a.kind === 'note') { a.obj.visible = false; a.halo.visible = false; }
   else if (a.kind === 'shrine') {
-    R.hp = R.st.maxHp; R.charges = 2;
-    sfx.bell();
+    R.hp = R.st.maxHp; R.charges = R.st.charges; Arts.refresh();
+    sfx('pray');
     say('Your wounds close.', hero.x, 2.8, hero.z, 'good');
     let woke = 0;
     for (const e of R.enemies) if (Math.hypot(e.x - hero.x, e.z - hero.z) < 11) { if (e.state === 'sleep') { wake(e); woke++; } else if (e.state === 'guard' || e.state === 'patrol') { notice(e); woke++; } }
     if (woke) setTimeout(() => R.on && say('Something heard you.', hero.x, 2.8, hero.z, 'bad'), 700);
   } else if (a.kind === 'crypt') {
-    sfx.thud(); shake(0.5);
+    sfx('thud', {rate: 0.8}); sfx('pry', {wait: 0.1}); shake(0.5);
     R.events.banner('The crypt gives up its dead', 'What they buried with them comes too.');
     for (const sx of [-1, 1]) rise(a.x + sx * 3, a.z + 0.5);
     const o = prop('d-chest_gold', 1.05);
@@ -949,7 +1006,8 @@ function finishAct(a) {
 }
 function readNote(id) {
   if (!NOTES[id]) return;
-  if (!G.save.notes.includes(id)) { G.save.notes.push(id); R.bag.notes.push(id); persist(); }
+  if (!G.save.notes.includes(id)) { G.save.notes.push(id); R.bag.notes.push(id); persist(); gain(5); }
+  sfx('page');
   R.events.note(id);
 }
 export function drink() {
@@ -958,38 +1016,45 @@ export function drink() {
   else if (R.bag.tonics > 0) R.bag.tonics--;
   else if (G.save.tonics > 0) { G.save.tonics--; persist(); }
   else return false;
-  R.hp = Math.min(R.st.maxHp, R.hp + R.st.maxHp * 0.45);
+  R.hp = Math.min(R.st.maxHp, R.hp + R.st.maxHp * 0.45 * R.st.tonic);
   spray(hero.x, 1.5, hero.z, '#7ee08a', 16, 2);
-  sfx.grab();
+  sfx('drink');
   return true;
 }
 export const tonicCount = () => R.free + R.bag.tonics + G.save.tonics;
 export const load = () => R.bag.t + R.bag.s + R.bag.b;
 export const speedMul = () => Math.max(0.62, 1 - Math.max(0, load() - R.st.capacity) * 0.012);
-export function swapWeapon(g) {
-  R.weapon = g;
-  const hpFrac = R.hp / R.st.maxHp;
-  R.st = stats(R.weapon, R.charm);
-  R.hp = R.st.maxHp * hpFrac;
-  equip(g);
+// put something on, or null to take it off. Only yours to keep if you get home in it
+export function wear(slot, g) {
+  R.worn[slot] = g;
+  restat();
+  if (slot === 'weapon') { R.swing = null; equip(g); }
 }
-export function swapCharm(g) {
-  R.charm = g;
-  const hpFrac = R.hp / R.st.maxHp;
-  R.st = stats(R.weapon, R.charm);
-  R.hp = R.st.maxHp * hpFrac;
+export function restat() {   // after a change of gear or a new skill
+  const part = R.hp / R.st.maxHp, had = R.st.charges;
+  R.st = stats(R.worn);
+  R.hp = R.st.maxHp * part;
+  R.charges = Math.min(R.st.charges, R.charges + Math.max(0, R.st.charges - had));
 }
 
 /* ---------- hurt, die, leave ---------- */
 function hurtHero(dmg) {
-  if (R.over || R.lunge) return;
-  R.hp -= dmg;
+  if (R.over || R.lunge || R.guard > 0) return;
   R.unhurt = 0;
+  dmg = Arts.absorb(dmg);
+  if (dmg <= 0) return;
+  R.hp -= dmg;
   R.hurtGlow = 1;
   shake(0.35);
   R.action = null;
-  sfx.hurt();
+  sfx('hurt');
   spray(hero.x, 1.2, hero.z, '#8c1a12', 10, 3);
+  if (R.hp <= 0 && R.st.stubborn && !R.spared) {
+    R.spared = true; R.hp = 1; R.guard = 2;
+    say('Not yet.', hero.x, 2.8, hero.z, 'good');
+    sfx('toll');
+    return;
+  }
   if (R.hp <= 0) {
     R.hp = 0; R.swing = null;
     hero.actor.stopAll();
@@ -1002,19 +1067,20 @@ export function finish(home) {
   R.over = true;
   R.action = null;
   const bag = R.bag, s = G.save;
-  const result = {home, area: R.area.name, id: R.id, t: bag.t, s: bag.s, b: bag.b, c: bag.c, h: bag.h, gear: bag.gear, notes: bag.notes.slice(), carved: R.carved, places: R.newPlaces.slice(), found: s.found[R.id].length, total: R.pois.length};
+  const result = {home, area: R.area.name, id: R.id, t: bag.t, s: bag.s, b: bag.b, c: bag.c, h: bag.h, gear: bag.gear, notes: bag.notes.slice(), carved: R.carved, places: R.newPlaces.slice(), found: s.found[R.id].length, total: R.pois.length,
+    xp: s.xp - R.xp0, level: levelOf(s.xp), from: levelOf(R.xp0)};
   if (home) {
     s.mats.t += bag.t; s.mats.s += bag.s; s.mats.b += bag.b; s.silver += bag.c; s.hearts += bag.h; s.tonics += bag.tonics;
-    for (const g of bag.gear) addGear(g);
-    sfx.home();
+    s.gear.push(...bag.gear);
+    for (const {id} of SLOTS) setWorn(id, R.worn[id]);
+    result.sold = trimStash();
+    sfx('home');
     hero.actor.stopAll();
     hero.actor.play('Cheer', {once: true});
     hero.yaw = 0;
-  } else {
-    // whatever was in your hands and not yet home is gone
-    if (bag.gear.some(g => g.id === s.weapon)) s.weapon = R.before.weapon;
-    if (bag.gear.some(g => g.id === s.charm)) s.charm = R.before.charm;
-  }
+  } else sfx('death');   // the save still says what you left home in, so anything found and worn since is gone
+  hushMusic();
+  Arts.clear();
   s.raids++;
   persist();
   R.result = result;
@@ -1073,19 +1139,22 @@ export function updateRaid(dt, stick) {
   if (alive) {
     R.swingCd -= dt;
     R.unhurt += dt;
+    R.guard = Math.max(0, R.guard - dt);
     const fighting = R.enemies.some(e => awake(e) && Math.hypot(e.x - hero.x, e.z - hero.z) < 12);
+    fightNear(fighting);
+    hero.floor = R.paved.some(([x0, z0, x1, z1]) => hero.x > x0 && hero.x < x1 && hero.z > z0 && hero.z < z1) ? 'stone' : 'step';
     if (!fighting && R.unhurt > 4 && R.hp < R.st.maxHp * 0.7) R.hp = Math.min(R.st.maxHp * 0.7, R.hp + R.st.regen * dt);
-    if (R.charges < 2) { R.recharge += dt; if (R.recharge >= R.st.recharge) { R.charges++; R.recharge = 0; } }
+    if (R.charges < R.st.charges) { R.recharge += dt; if (R.recharge >= R.st.recharge) { R.charges++; R.recharge = 0; } }
     const mag = Math.min(1, Math.hypot(stick.x, stick.y));
     if (R.lunge) lungeStep(dt);
     else {
       if (R.action) { hero.moving = false; hero.sneak = false; actionStep(dt, mag); }
-      else walk(dt, stick, 5.5 * speedMul(), R.colliders, R.bounds);
+      else walk(dt, stick, 5.5 * speedMul() * R.st.speed, R.colliders, R.bounds, R.st.creep);
       if (R.swing) {
         R.swing.t += dt;
-        if (!R.swing.hit && R.swing.t > R.st.w.at) { R.swing.hit = true; swingHit(); }
-        if (R.swing && R.swing.t > R.st.w.len) R.swing = null;
-      } else if (R.swingCd <= 0 && !R.action) {
+        if (!R.swing.hit && R.swing.t > R.st.w.at * R.st.pace) { R.swing.hit = true; swingHit(); }
+        if (R.swing && R.swing.t > R.st.w.len * R.st.pace) R.swing = null;
+      } else if (R.swingCd <= 0 && !R.action && R.arts.busy <= 0) {
         let best = null, bd = 1e9;
         for (const e of R.enemies) {
           if (!hittable(e) || (hero.sneak && (e.state === 'sleep' || e.state === 'guard' || e.state === 'patrol'))) continue;
@@ -1094,7 +1163,7 @@ export function updateRaid(dt, stick) {
         }
         if (best) startSwing(best);
       }
-      if (!R.action && !R.lunge) locomotion(speedMul(), !!R.swing);
+      if (!R.action && !R.lunge) locomotion(speedMul() * R.st.speed * (hero.sneak ? R.st.creep : 1), !!R.swing || R.arts.busy > 0);
     }
     if (!R.saidFull && load() > R.st.capacity) { R.saidFull = true; say('Your satchel is full. You are slowing.', hero.x, 2.8, hero.z, 'bad'); }
     reveal();
@@ -1106,12 +1175,14 @@ export function updateRaid(dt, stick) {
       if (!list.includes(p.id)) {
         list.push(p.id); R.newPlaces.push(p.name); persist();
         R.events.banner(p.name, 'Discovered · ' + list.length + ' of ' + R.pois.length);
-        sfx.bell();
+        sfx('discover');
+        gain(8);
       } else R.events.banner(p.name, '');
     }
   }
 
-  for (const e of R.enemies) {
+  Arts.update(dt);
+  for (const e of [...R.enemies]) {
     const near = Math.abs(e.x - hero.x) < 26 && Math.abs(e.z - hero.z) < 34;
     if (near || awake(e)) updateEnemy(e, dt);
     e.actor.group.visible = near;
@@ -1131,7 +1202,7 @@ export function updateRaid(dt, stick) {
       const push = (min - d) / 2;
       a.x -= dx / d * push; a.z -= dz / d * push; b.x += dx / d * push; b.z += dz / d * push;
     }
-    a.x += a.kx * dt; a.z += a.kz * dt;
+    if (!(a.held > 0)) { a.x += a.kx * dt; a.z += a.kz * dt; }
     const drag = Math.pow(0.0008, dt);
     a.kx *= drag; a.kz *= drag;
     if (R.hp > 0 && !R.lunge && a.state !== 'dash') {
@@ -1146,7 +1217,10 @@ export function updateRaid(dt, stick) {
     e.actor.group.rotation.y = e.yaw;
     e.actor.mixer.update(dt);
     e.flash = Math.max(0, e.flash - dt);
-    e.actor.mat.emissive.setRGB(e.flash > 0 ? 0.32 : 0, e.flash > 0 ? 0.09 : 0, e.flash > 0 ? 0.04 : 0);
+    if (e.flash > 0) e.actor.mat.emissive.setRGB(0.32, 0.09, 0.04);
+    else if (e.burn > 0) e.actor.mat.emissive.setRGB(0.17, 0.055 + 0.03 * Math.sin(R.t * 23 + e.phase * 40), 0);
+    else if (e.state === 'blind') e.actor.mat.emissive.setRGB(0.13, 0.08, 0.02);
+    else e.actor.mat.emissive.setRGB(0, 0, 0);
   }
   for (const o of R.orbs) {
     o.life -= dt;
@@ -1154,7 +1228,7 @@ export function updateRaid(dt, stick) {
     const p = o.m.position;
     if (o.life > 0 && Math.hypot(p.x - hero.x, p.z - hero.z) < 0.65 && !R.lunge) { hurtHero(o.dmg); o.life = 0; }
     if (o.life > 0) for (const c of R.colliders) if (c.wall) { const t = {x: p.x, z: p.z}; pushOut(t, 0.2, [c]); if (t.x !== p.x || t.z !== p.z) { o.life = 0; break; } }
-    if (o.life <= 0) { spray(p.x, p.y, p.z, '#c79bff', 8, 2.4); R.root.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); o.done = true; }
+    if (o.life <= 0) { spray(p.x, p.y, p.z, '#c79bff', 8, 2.4); sfx('bolt', {at: p}); R.root.remove(o.m); o.m.geometry.dispose(); o.m.material.dispose(); o.done = true; }
   }
   R.orbs = R.orbs.filter(o => !o.done);
   for (const c of R.corpses) {
@@ -1195,7 +1269,7 @@ export function updateRaid(dt, stick) {
   aim(clamp(hero.x, x0 + 5, x1 - 5), clamp(hero.z - 1.6, z0 + 6, z1 - 4), dt);
   lightPool(R.lights, hero.x, hero.z);
   lamp.position.set(hero.x, 3.8, hero.z + 0.9);
-  lamp.intensity = 17 * (R.st.light / 14);
+  lamp.intensity = 17 * (R.st.light / 14) * (1 + R.arts.flash * 3);
   lamp.distance = R.st.light;
   if (R.over) { R.endT -= dt; if (R.endT <= 0 && R.result) { const r = R.result; R.result = null; R.events.end(r); } }
 }

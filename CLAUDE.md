@@ -23,6 +23,9 @@ python serve.py                  # http://localhost:8000
 python tests/flows.py            # run after any gameplay change
 python tests/touch.py            # run after any input or layout change
 python tests/saves.py            # run after any change to the save
+python tests/gear.py             # run after changing gear or the satchel
+python tests/skills.py           # run after changing skills or abilities
+python tests/sound.py            # run after changing audio
 python tests/balance.py mid orchard,chapel,mill 0.85   # after combat numbers change
 ```
 
@@ -33,14 +36,18 @@ Test setup is in `README.md`. To look at a change, read the screenshots in `test
 ## Rules that are easy to break
 
 - **Saves.** They live in `localStorage` under `co-save2`, with `v: 2`. Existing players must keep their village. New fields need a default in `freshSave()`, and `adopt()` must still accept old saves. Building ids in `BUILD` are stored in saves, so do not rename them.
-- **Relative paths only** (`./m/...`), so the game works from a GitHub Pages subfolder.
+- **Relative paths only** (`./m/...`, `./audio/...`), so the game works from a GitHub Pages subfolder.
 - **Portrait phone first.** Buttons stay within thumb reach, and nothing scrolls the page.
 - **Textures in `m/` are final.** They were recoloured by hand. `tools/pack.mjs` rebuilds only the `.glb` files.
+- **Ids in saves.** Skill ids in `SKILLS` and the keys of `WEAPONS`, `CLOTHES`, `CHARMS` and `PERKS` are stored too. `adopt()` drops what it does not know, so a rename quietly takes things from players.
+- **Sound.** Recordings and sampled instruments only, never oscillator beeps. A new effect needs an entry in `audio/sfx.json` and in `LEVEL` in `audio.js`. How to rebuild: `tools/audio/README.md`. New sources go in `sources.txt` there, and in the README credits.
+- **iPhone audio.** One reused `<audio>` element plays all music, and it starts inside a tap. The server must answer Range requests, which `serve.py` and GitHub Pages do.
 - **Disposal.** Raid and village scenes are rebuilt often. Dispose new textures, geometry and skeletons, or memory climbs on phones.
 - The `window.claude.hot` lines in `game.js` are only for a copy hosted on claude.ai. They do nothing elsewhere.
 
 ## State of things
 
-- Built: village, building, five villagers, three raid areas, loot, gear, upgrades, notes, one boss.
+- Built: village, building, five villagers, three raid areas, loot, six gear slots, levels and skills, six abilities, upgrades, notes, one boss, music and sound effects.
+- Clothes change your numbers but do not show on the character. Only the weapon does.
 - Not built: the three endings, grafting, rot, the later story beats in `DESIGN.md`.
-- The automated tests use a phone-sized headless Chromium. They do not check sound, frame rate or behaviour on a real iPhone.
+- The automated tests use a phone-sized headless Chromium. `sound.py` measures levels but nobody has listened. Frame rate and behaviour on a real iPhone are not checked.

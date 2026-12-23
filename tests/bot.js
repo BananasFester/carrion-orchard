@@ -30,16 +30,29 @@ window.runBot = function (opts) {
     }
     for (const o of R.orbs) if (Math.hypot(o.m.position.x - H.x, o.m.position.z - H.z) < 2.2 && Math.random() < skill * 0.25) { g.lunge(-o.vz, o.vx); return; }
   }
+  // when each ability is worth using, given the waking dead and how far off they are
+  const crowd = (list, r) => list.filter(o => o.d < r).length + 2 * list.filter(o => o.d < r && o.e.k.weight > 2).length;
+  const USE = {
+    spin: l => crowd(l, R.st.reach + 0.8) >= 2, splinter: l => crowd(l, 5) >= 1, flare: l => crowd(l, 5) >= 2,
+    oil: l => crowd(l, 6) >= 2, hands: l => crowd(l, 6) >= 2, ward: l => crowd(l, 4) >= 2,
+  };
+  function useArts() {
+    const list = R.enemies.filter(awake).map(e => ({e, d: Math.hypot(e.x - H.x, e.z - H.z)}));
+    if (!list.length || !g.cast) return;
+    for (const i of [0, 1]) { const id = g.G.save.slots[i]; if (id && !(R.arts.cd[id] > 0) && USE[id](list) && Math.random() < skill * 0.15) g.cast(i); }
+  }
   return function (center, radius, seconds) {
-    const t0 = R.t, hp0 = R.hp, carved0 = R.carved;
-    let low = R.hp;
+    const t0 = R.t, carved0 = R.carved;
+    let low = R.hp, took = 0, was = R.hp;
     for (let i = 0; i < seconds * 30; i++) {
       closeCards();
       if (R.over) break;
       low = Math.min(low, R.hp);
+      took += Math.max(0, was - R.hp); was = R.hp;
       const here = R.enemies.filter(e => Math.hypot(e.x - center[0], e.z - center[1]) < radius || (awake(e) && Math.hypot(e.x - H.x, e.z - H.z) < 14));
       if (R.hp < R.st.maxHp * 0.4) g.drink();
       threatLunge();
+      useArts();
       let goal = null;
       if (here.length) {
         here.sort((a, b) => (awake(b) - awake(a)) || (Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z)));
@@ -64,6 +77,6 @@ window.runBot = function (opts) {
       g.step(1 / 30);
     }
     g.stick(0, 0);
-    return {secs: +(R.t - t0).toFixed(0), lost: Math.round(hp0 - R.hp), low: Math.round(low), hp: Math.round(R.hp), kills: R.carved - carved0, left: R.enemies.filter(e => Math.hypot(e.x - center[0], e.z - center[1]) < radius).length, over: R.over};
+    return {secs: +(R.t - t0).toFixed(0), took: Math.round(took), low: Math.round(low), hp: Math.round(R.hp), kills: R.carved - carved0, left: R.enemies.filter(e => Math.hypot(e.x - center[0], e.z - center[1]) < radius).length, over: R.over};
   };
 };

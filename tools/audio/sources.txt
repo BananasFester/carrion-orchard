@@ -1,0 +1,35 @@
+# Where every sound in the game comes from. fetch.py reads the lines that hold an address.
+
+# Instruments: GeneralUser GS by S. Christian Collins, version 2.0.3
+#   https://github.com/mrbumpy409/GeneralUser-GS
+#   Free for music, commercial too. The soundfont itself is not in this repo, only music played with it. Licence: licenses/generaluser-gs.txt
+
+# Swings, cloth, coins, doors, wood, stone, metal, footsteps: Kenney (www.kenney.nl), CC0
+#   https://github.com/Boyquotes/kenney-rpg-audio-for-godot
+#   https://github.com/Boyquotes/kenney-impact-sounds-for-godot
+
+# Animals, wind, water, fire, axe work: the U.S. National Park Service, public domain, credit asked for.
+#   https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm
+#   https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm
+#   https://www.nps.gov/subjects/sound/gallery.htm
+# name in effects.py, address, credit
+avalanche      https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-AvalancheDENA.mp3  NPS
+bighorn        https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-BighornSheepRammingHeadsZION.mp3  NPS
+bison_bellow   https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLMM8K2005914Bison.mp3  NPS / Shan Burson
+bison_eating   https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLBisonEating150313.mp3  NPS / Jennifer Jerrett
+bison_long     https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLMM8K2005918Bison.mp3  NPS / Shan Burson
+chop_kindling  https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLChopKindling20160913T0011.mp3  NPS & MSU Acoustic Atlas / Jennifer Jerrett
+crow           https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/romo-AMCRROMO6242015CubLakeTrail.mp3  NPS / J. Job
+dragons_mouth  https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-DragonsMouth.mp3  NPS / David Restivo
+elk_2          https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-ElkBugle2.mp3  NPS / Neal Herbert
+fire_near      https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLMapleFire20160814T04ms3.mp3  NPS / Jennifer Jerrett
+grizzly_huff   https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLGrizzlyBearVocalizations20160520Android1.mp3  NPS / Dan Bergum
+raven_yell     https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-RavenBlackSandBasin.mp3  NPS / David Restivo
+redfox         https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLMJ23200837redfox.mp3  NPS / Shan Burson
+split_logs     https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLSplitLogs20160913T002.mp3  NPS & MSU Acoustic Atlas / Jennifer Jerrett
+stream_muir    https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-StreamMUWO.mp3  NPS
+stream_romo    https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/romo-StreamAmbientROMO52516BlackCanyonTrailFinal1.mp3  NPS / J. Job
+wind_cabin     https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLCabinSoundsWind20160912T032.mp3  NPS & MSU Acoustic Atlas / Jennifer Jerrett
+wind_lake      https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/romo-WindAmbientGemLakeROMO52516Final1.mp3  NPS / J. Job
+wind_trees     https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-040201LowerGeyserBasinWindInTreesBinaural01011.mp3  NPS / Peter Comley
+woodstove      https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-YELLPealeCabinWoodstove20160914T15ms.mp3  NPS & MSU Acoustic Atlas

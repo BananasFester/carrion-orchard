@@ -1,8 +1,14 @@
 // Screens, buttons, touch, and the main loop.
-import {THREE, $, renderer, scene, camera, loadAssets, resize, updateFx, clearFx, audioInit, setMuted, audio, sfx, say, aim, setRoof, toScreen, hemi, moon, clamp} from './core.js';
-import {G, persist, loadSave, resetSave, stats, gearById, canPay, pay, FOLK, BUILD, CATS, BUILD_BY_ID, WEAPONS, RARITY, NOTES, MAT_NAMES, MAT_COLOR, makeGear, gearLines, addGear, villagePerks} from './items.js';
+import {THREE, $, renderer, scene, camera, loadAssets, resize, updateFx, clearFx, say, aim, setRoof, toScreen, hemi, moon, clamp} from './core.js';
+import {G, persist, loadSave, resetSave, wornGear, spareGear, sellGear, setWorn, canPay, FOLK, FORGE, SEW, BUILD, CATS, CLOTHES, WEAPONS, RARITY, NOTES, MAT_NAMES, MAT_COLOR, makeGear, gearLines, gearNote, addGear, stats} from './items.js';
+import {SKILLS, levelOf, progress, points, rank} from './skills.js';
+import {sfx, ear, sound, setMuted, soundscape, soundState, skipToEnd, endRest, nextPiece} from './audio.js';
 import {hero, equip} from './hero.js';
 import {AREAS, AREA_ORDER} from './areas.js';
+import {icon} from './icons.js';
+import {el, word, costLine, chips, button, row, spend, heard, openPanel, redraw, closePanel, panelOpen, closeButton, queueCard, nextCard, dropCards, noteCard} from './ui.js';
+import {openSatchel, freshGear, PLACES} from './satchel.js';
+import * as Arts from './abilities.js';
 import * as V from './village.js';
 import * as Raid from './raid.js';
 const R = Raid.R;
@@ -12,27 +18,6 @@ const stick = {x: 0, y: 0};
 const ZERO = {x: 0, y: 0};
 let cat = 'Homes', hudKey = '', actKey = '', mapClock = 0, hintUntil = 0;
 
-/* ---------- small builders ---------- */
-function el(tag, props, ...kids) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (k === 'on') n.addEventListener('click', v); else if (k === 'class') n.className = v; else if (k === 'style') n.style.cssText = v; else n[k] = v;
-  }
-  for (const k of kids) if (k !== null && k !== undefined && k !== false) n.append(k);
-  return n;
-}
-const stock = k => k === 'c' ? G.save.silver : k === 'h' ? G.save.hearts : G.save.mats[k];
-const word = (k, n) => MAT_NAMES[k] + (k === 'h' && n !== 1 ? 's' : '');
-function costLine(cost) {
-  return el('span', {class: 'cost'}, ...Object.entries(cost).map(([k, v]) => el('span', {class: stock(k) >= v ? '' : 'short', style: 'color:' + MAT_COLOR[k], textContent: v + ' ' + word(k, v)})));
-}
-function chips(box, extra = []) {
-  box.textContent = '';
-  const list = [['t', G.save.mats.t], ['s', G.save.mats.s], ['b', G.save.mats.b], ['c', G.save.silver], ['h', G.save.hearts]];
-  for (const [k, v] of list) box.append(el('span', {class: 'chip'}, el('b', {style: 'color:' + MAT_COLOR[k], textContent: v}), ' ' + word(k, v)));
-  for (const t of extra) box.append(el('span', {class: 'chip', textContent: t}));
-}
-
 /* ---------- screens ---------- */
 function syncUI() {
   const vill = mode === 'village', raid = mode === 'raid', building = vill && V.build.on;
@@ -40,6 +25,7 @@ function syncUI() {
   $('rtop').hidden = !raid;
   $('lunge').hidden = !raid;
   $('tonic').hidden = !raid;
+  $('bag').hidden = !(raid || (vill && !building));
   $('buildbtn').hidden = !vill || building;
   $('tray').hidden = !building;
   $('buildhead').hidden = !building;
@@ -51,10 +37,27 @@ function syncUI() {
   $('result').hidden = mode !== 'result';
   if (!vill && !raid) { $('act').hidden = true; $('hint').hidden = true; for (const a of arrows) a.hidden = true; }
   if (!raid) $('mapbtn').classList.remove('big');
+  showArts();
   endTouch();
   hudKey = ''; actKey = '';
 }
-const paused = () => !$('panel').hidden || !$('card').hidden;
+const paused = () => panelOpen() || !$('card').hidden;
+heard.opened = () => endTouch();
+heard.closed = was => { if (was.isGate) hero.z = Math.max(hero.z, -12.6); hudKey = ''; showArts(); };
+
+// the two ability buttons, once there is something to put on them
+const shownArts = [null, null];
+function showArts() {
+  for (const i of [0, 1]) {
+    const id = G.save.slots[i], b = $('art' + i);
+    b.hidden = mode !== 'raid' || !id || !rank(id);
+    if (!id || shownArts[i] === id) continue;
+    shownArts[i] = id;
+    b.replaceChildren(icon(id), el('em'));
+    b.ariaLabel = SKILLS[id].name;
+  }
+  document.body.classList.toggle('two', !$('art1').hidden);
+}
 
 let bannerTimer = 0, bannerQueue = [];
 function banner(title, sub) {
@@ -82,75 +85,23 @@ function showHint() {
   waiting = null;
 }
 
-/* ---------- note and find cards ---------- */
-let cards = [];
-function queueCard(fn) { cards.push(fn); if ($('card').hidden) nextCard(); }
-function nextCard() {
-  const box = $('card');
-  box.textContent = '';
-  if (!cards.length) { box.hidden = true; return; }
-  endTouch();
-  box.hidden = false;
-  cards.shift()(box);
-}
-function noteCard(title, text) {
-  queueCard(box => box.append(el('div', {class: 'paper'}, el('h2', {textContent: title}), el('p', {textContent: text}), el('button', {textContent: 'Put it away', id: 'cardok', on: nextCard}))));
-}
+/* ---------- a find ---------- */
 function findCard(g) {
   queueCard(box => {
-    const cur = g.type === 'weapon' ? R.weapon : R.charm;
-    const card = el('div', {class: 'find', style: '--c:' + RARITY[g.rarity].color},
+    const cur = R.worn[g.type], hand = g.type === 'weapon';
+    box.append(el('div', {class: 'find', style: '--c:' + RARITY[g.rarity].color},
+      icon(g.base, 'big'),
       el('h2', {textContent: g.name}),
-      el('p', {textContent: g.type === 'weapon' ? WEAPONS[g.base].note : 'A charm'}),
+      el('p', {class: 'quote', textContent: gearNote(g)}),
       ...gearLines(g).map(t => el('p', {textContent: t})),
-      el('p', {class: 'was', textContent: 'Now: ' + (cur ? cur.name : g.type === 'weapon' ? 'Carving Knives' : 'no charm') + (cur ? ' (' + gearLines(cur).join(', ') + ')' : '')}),
+      el('p', {class: 'was', textContent: cur ? 'Now: ' + cur.name + ' (' + gearLines(cur).join(', ') + ')' : hand ? 'Now: Carving Knives' : 'You wear nothing there.'}),
       el('div', {class: 'two'},
-        el('button', {textContent: 'Keep in satchel', id: 'keepit', on: nextCard}),
-        el('button', {class: 'go', textContent: g.type === 'weapon' ? 'Carry it now' : 'Wear it now', id: 'useit', style: 'font-size:17px;padding:9px', on: () => {
-          if (g.type === 'weapon') { Raid.swapWeapon(g); G.save.weapon = g.id; } else { Raid.swapCharm(g); G.save.charm = g.id; }
-          nextCard();
-        }})));
-    box.append(card);
+        el('button', {textContent: 'Keep in satchel', id: 'keepit', on: () => { sfx('grab'); nextCard(); }}),
+        el('button', {class: 'go', textContent: hand ? 'Carry it now' : 'Wear it now', id: 'useit', on: () => { delete g.fresh; Raid.wear(g.type, g); sfx(hand ? 'blade' : g.type === 'charm' ? 'pluck' : 'equip'); nextCard(); }}))));
   });
 }
 
-/* ---------- panels ---------- */
-let panelRender = null;
-function openPanel(render) {
-  panelRender = render;
-  endTouch();
-  $('panel').hidden = false;
-  $('pbody').scrollTop = 0;
-  redraw();
-}
-function redraw() {
-  if (!panelRender) return;
-  const top = $('pbody').scrollTop;
-  $('pbody').textContent = ''; $('pfoot').textContent = ''; $('pstock').textContent = ''; $('pquote').textContent = '';
-  panelRender({title: $('ptitle'), quote: $('pquote'), stock: $('pstock'), body: $('pbody'), foot: $('pfoot')});
-  $('pbody').scrollTop = top;
-}
-function closePanel() {
-  $('panel').hidden = true;
-  const was = panelRender;
-  panelRender = null;
-  if (was && was.isGate) hero.z = Math.max(hero.z, -12.6);
-  hudKey = '';
-}
-const closeButton = text => el('button', {textContent: text || 'Done', id: 'pclose', on: closePanel});
-const row = (title, small, text, extra, buttons) => el('div', {class: 'row'},
-  el('h2', {}, title, small ? el('small', {textContent: small}) : null),
-  text ? el('p', {textContent: text}) : null,
-  extra || null,
-  el('div', {class: 'side'}, ...buttons));
-function spend(cost, then) {
-  return () => { if (!canPay(cost)) return; pay(cost); then(); persist(); audioInit(); sfx.coin(); redraw(); };
-}
-function button(label, id, enabled, on) { return el('button', {textContent: label, id, disabled: !enabled, on}); }
-
-const FORGE = [['sword', {t: 6, s: 10}], ['hatchet', {t: 4, s: 14}], ['greataxe', {t: 10, s: 24, h: 1}], ['greatsword', {t: 12, s: 22, h: 1}]];
-const SELL = [8, 18, 36, 75];
-let line = 0;
+/* ---------- villagers ---------- */
 function openFolk(id) {
   const f = FOLK[id];
   const say_ = f.lines[(G.save.talked[id] || 0) % f.lines.length];
@@ -162,13 +113,20 @@ function openFolk(id) {
     if (f.up) {
       const lv = G.save.up[id], cost = f.up.costs[lv];
       p.body.append(row(f.up.name, 'level ' + lv + ' of 3', f.up.does, cost ? costLine(cost) : null,
-        [cost ? button('Upgrade', 'upgrade', canPay(cost), spend(cost, () => { G.save.up[id]++; sfx.home(); })) : button('Done', 'upgrade', false)]));
+        [cost ? button('Upgrade', 'upgrade', canPay(cost), spend(cost, () => G.save.up[id]++, 'built')) : button('Done', 'upgrade', false)]));
     }
     if (id === 'smith') {
       p.body.append(el('h3', {textContent: 'Forge a weapon'}));
       for (const [base, cost] of FORGE) {
         const w = WEAPONS[base];
-        p.body.append(row(w.name, '', w.note, costLine(cost), [button('Forge', 'forge-' + base, canPay(cost), spend(cost, () => { const g = makeGear('weapon', base, 0); addGear(g); G.save.weapon = g.id; equip(g); sfx.chop(); }))]));
+        p.body.append(row(w.name, '', w.note, costLine(cost), [button('Forge', 'forge-' + base, canPay(cost), spend(cost, () => { const g = makeGear('weapon', base, 0); setWorn('weapon', g); addGear(g); equip(g); }, 'anvil'))]));
+      }
+    }
+    if (id === 'stitcher') {
+      p.body.append(el('h3', {textContent: 'Have something sewn'}));
+      for (const [base, cost] of SEW) {
+        const c = CLOTHES[base], plain = {type: c.slot, base, rarity: 0, perks: []};
+        p.body.append(row(c.name, '', gearLines(plain).join(' · '), costLine(cost), [button('Sew', 'sew-' + base, canPay(cost), spend(cost, () => { const g = makeGear(c.slot, base, 0); if (!wornGear()[c.slot]) setWorn(c.slot, g); else g.fresh = true; addGear(g); }, 'equip'))]));
       }
     }
     if (id === 'setter') {
@@ -178,46 +136,26 @@ function openFolk(id) {
       const done = G.save.burned >= 10;
       p.body.append(el('h3', {textContent: 'The held souls'}));
       p.body.append(row('Burn one free', G.save.burned + ' freed', 'The stone goes dark. You keep 4 more health, always.', done ? null : costLine({h: 1}),
-        [button('Burn', 'burn', !done && canPay({h: 1}), spend({h: 1}, () => { G.save.burned++; sfx.bell(); }))]));
+        [button('Burn', 'burn', !done && canPay({h: 1}), spend({h: 1}, () => G.save.burned++, 'pray'))]));
     }
     if (id === 'tally') {
       p.body.append(row('Sell a heartstone', '', 'He does not say where it goes. 45 silver.', costLine({h: 1}), [button('Sell', 'sell-heart', canPay({h: 1}), spend({h: 1}, () => G.save.silver += 45))]));
       for (const [k, price] of [['t', 18], ['s', 22], ['b', 24]]) p.body.append(row('10 ' + MAT_NAMES[k], '', null, costLine({c: price}), [button('Buy', 'buy-' + k, canPay({c: price}), spend({c: price}, () => G.save.mats[k] += 10))]));
-      const spare = G.save.gear.filter(g => g.id !== G.save.weapon && g.id !== G.save.charm);
+      const spare = spareGear().sort((a, b) => a.rarity - b.rarity), plain = spare.filter(g => g.rarity === 0);
+      const sell = list => () => { for (const g of list) sellGear(g); persist(); sfx('coin'); redraw(); };
       p.body.append(el('h3', {textContent: 'He will buy'}));
-      if (!spare.length) p.body.append(el('p', {class: 'empty', textContent: 'Nothing spare in your stash.'}));
-      for (const g of spare) p.body.append(row(g.name, '', gearLines(g).join(' · '), null, [button('Sell ' + SELL[g.rarity], 'sell-' + g.id, true, () => { G.save.silver += SELL[g.rarity]; G.save.gear.splice(G.save.gear.indexOf(g), 1); persist(); sfx.coin(); redraw(); })]));
+      if (!spare.length) p.body.append(el('p', {class: 'empty', textContent: 'Nothing spare. He does not ask for what you are wearing.'}));
+      if (plain.length > 1) p.body.append(row('Everything plain', plain.length + ' pieces', null, null, [button('Sell ' + plain.length * RARITY[0].silver, 'sell-plain', true, sell(plain))]));
+      for (const g of spare) p.body.append(row(el('span', {class: 'named', style: 'color:' + RARITY[g.rarity].color}, icon(g.base), g.name), '', gearLines(g).join(' · '), null, [button('Sell ' + RARITY[g.rarity].silver, 'sell-' + g.id, true, sell([g]))]));
     }
     p.foot.append(closeButton('Leave'));
   });
 }
-function openStash() {
-  openPanel(p => {
-    p.title.textContent = 'Your house';
-    p.quote.textContent = 'A chest, a cold hearth, and two beds. One is still made.';
-    chips(p.stock, [G.save.tonics + (G.save.tonics === 1 ? ' tonic' : ' tonics')]);
-    const carry = g => () => { G.save.weapon = g ? g.id : null; equip(g); persist(); redraw(); };
-    p.body.append(el('h3', {textContent: 'Weapons'}));
-    const held = id => G.save.weapon === id;
-    p.body.append(row('Carving Knives', 'always yours', WEAPONS.knives.note, null, [button(!G.save.weapon ? 'Carried' : 'Carry', 'carry-knives', !!G.save.weapon, carry(null))]));
-    for (const g of G.save.gear.filter(x => x.type === 'weapon')) p.body.append(row(g.name, '', gearLines(g).join(' · '), null, [button(held(g.id) ? 'Carried' : 'Carry', 'carry-' + g.id, !held(g.id), carry(g))]));
-    p.body.append(el('h3', {textContent: 'Charms'}));
-    const charms = G.save.gear.filter(x => x.type === 'charm');
-    if (!charms.length) p.body.append(el('p', {class: 'empty', textContent: 'None yet. Look in chests and graves.'}));
-    for (const g of charms) p.body.append(row(g.name, '', gearLines(g).join(' · '), null, [button(G.save.charm === g.id ? 'Take off' : 'Wear', 'wear-' + g.id, true, () => { G.save.charm = G.save.charm === g.id ? null : g.id; persist(); redraw(); })]));
-    p.body.append(el('h3', {textContent: 'What you have read'}));
-    if (!G.save.notes.length) p.body.append(el('p', {class: 'empty', textContent: 'Nothing yet.'}));
-    for (const id of G.save.notes) p.body.append(el('button', {class: 'note-line quiet', textContent: NOTES[id].title, on: () => noteCard(NOTES[id].title, NOTES[id].text)}));
-    p.body.append(el('h3', {textContent: 'Places found'}));
-    for (const id of AREA_ORDER) p.body.append(el('p', {class: 'empty', textContent: AREAS[id].name + ': ' + G.save.found[id].length + ' of ' + PLACES[id]}));
-    p.foot.append(closeButton('Close'));
-  });
-}
-const PLACES = {orchard: 8, chapel: 6, mill: 5};
+const openStash = () => openSatchel('home');
 const LOCK = {chapel: 'Locked. The key lies in the old crypt of the Near Orchard.', mill: "Locked. You need the Tallyman's page, kept in Hollow Chapel."};
 function openGate() {
-  if (!$('panel').hidden) return;
-  audioInit();
+  if (panelOpen()) return;
+  sfx('tap');
   const render = p => {
     p.title.textContent = 'The main gate';
     p.quote.textContent = 'Where will you go? Whatever you carry is only yours once you are home.';
@@ -228,7 +166,7 @@ function openGate() {
         el('p', {textContent: open ? a.blurb : LOCK[id]}),
         open ? el('p', {textContent: 'Holds ' + a.yields}) : null,
         el('div', {class: 'meta'}, el('span', {textContent: open ? G.save.found[id].length + ' of ' + PLACES[id] + ' places found' : ''}),
-          open ? el('button', {textContent: 'Set out', id: 'go-' + id, on: () => { closePanel(); startRaid(id); }}) : null)));
+          open ? el('button', {textContent: 'Set out', id: 'go-' + id, on: () => { closePanel(); sfx('gate'); startRaid(id); }}) : null)));
     }
     p.foot.append(closeButton('Stay'));
   };
@@ -240,8 +178,9 @@ function openGate() {
 function toVillage(spawn) {
   Raid.stopRaid();
   $('hint').hidden = true; waiting = null;
-  clearFx(); clearBanners(); cards = []; $('card').hidden = true; $('panel').hidden = true;
+  clearFx(); clearBanners(); dropCards(); closePanel();
   V.enterVillage(spawn);
+  soundscape('village');
   mode = 'village';
   syncUI();
   aim(clamp(hero.x, -9.5, 9.5), hero.z - 1.4, 1, 1, true);
@@ -258,7 +197,7 @@ function startRaid(id) {
 function showResult(r) {
   mode = 'result';
   syncUI();
-  clearBanners(); cards = []; $('card').hidden = true;
+  clearBanners(); dropCards(); closePanel();
   $('rTitle').textContent = r.home ? 'You made it home' : 'You fell';
   $('rSub').textContent = r.home ? 'From ' + r.area.replace(/^The /, 'the ') + '.' : 'The dead keep what you carried. What you learned stays with you.';
   const ul = $('rList');
@@ -269,7 +208,10 @@ function showResult(r) {
   if (r.places.length) ul.append(el('li', {textContent: 'New places: ' + r.places.join(', ')}));
   ul.append(el('li', {textContent: r.found + ' of ' + r.total + ' places found here'}));
   if (r.notes.length) ul.append(el('li', {textContent: r.notes.length + (r.notes.length === 1 ? ' new page' : ' new pages') + ' for your journal'}));
-  ul.append(el('li', {textContent: r.carved + (r.carved === 1 ? ' of the dead put down' : ' of the dead put down')}));
+  ul.append(el('li', {textContent: r.carved + ' of the dead put down'}));
+  if (r.sold) ul.append(el('li', {textContent: 'Your chest was full. The Tallyman took the poorest of it for ' + r.sold + ' silver.'}));
+  ul.append(el('li', {class: 'learned'}, 'Learned ' + r.xp + ' · level ' + r.level, el('div', {class: 'bar thin'}, el('i', {style: 'width:' + progress(G.save.xp) * 100 + '%'}))));
+  if (points()) ul.append(el('li', {style: 'color:var(--amber)', textContent: points() + (points() === 1 ? ' skill point' : ' skill points') + ' to spend. Open your satchel.'}));
 }
 
 /* ---------- building ---------- */
@@ -317,8 +259,8 @@ function renderTray() {
     tray.append(el('p', {class: 'bonus', id: 'tip', textContent: ''}));
     tray.append(el('div', {class: 'trayfoot'},
       button('Cancel', 'bcancel', true, () => { V.cancelGhost(); renderTray(); }),
-      button('Turn', 'bturn', true, () => { V.rotateGhost(); renderTray(); }),
-      el('button', {class: 'go', textContent: 'Place', id: 'bplace', style: 'font-size:18px;padding:9px', on: () => { if (V.confirmGhost()) { audioInit(); renderTray(); } }})));
+      button('Turn', 'bturn', true, () => { V.rotateGhost(); sfx('tap'); renderTray(); }),
+      el('button', {class: 'go', textContent: 'Place', id: 'bplace', style: 'font-size:18px;padding:9px', on: () => { if (V.confirmGhost()) renderTray(); }})));
     tickTray();
   } else if (sel) {
     head.textContent = sel.def.name;
@@ -329,10 +271,10 @@ function renderTray() {
       button('Back', 'bback', true, () => { V.cancelGhost(); renderTray(); })));
   } else {
     head.textContent = 'Drag to look around. Tap anything to move it.';
-    const tabs = el('div', {class: 'tabs'}, ...CATS.map(c => el('button', {textContent: c, id: 'tab-' + c, ariaPressed: String(c === cat), on: () => { cat = c; renderTray(); }})));
+    const tabs = el('div', {class: 'tabs'}, ...CATS.map(c => el('button', {textContent: c, id: 'tab-' + c, ariaPressed: String(c === cat), on: () => { cat = c; sfx('tap'); renderTray(); }})));
     const items = el('div', {class: 'items'}, ...BUILD.filter(d => d.cat === cat).map(d => el('button', {class: 'item' + (canPay(d.cost) ? '' : ' no'), id: 'build-' + d.id, on: () => {
-      if (!canPay(d.cost)) { $('bonus').textContent = 'You need more for the ' + d.name.toLowerCase() + '. Raid for it, or buy from the Tallyman.'; return; }
-      V.beginNew(d.id); renderTray();
+      if (!canPay(d.cost)) { sfx('no'); $('bonus').textContent = 'You need more for the ' + d.name.toLowerCase() + '. Raid for it, or buy from the Tallyman.'; return; }
+      sfx('grab'); V.beginNew(d.id); renderTray();
     }}, el('img', {src: THUMB[d.id], alt: ''}), el('span', {textContent: d.name}), costLine(d.cost))));
     items.dataset.cat = cat;
     const bonuses = BUILD.filter(d => d.cat === cat && d.bonus).map(d => d.name + ': ' + d.bonus.toLowerCase());
@@ -361,25 +303,30 @@ function updateAct() {
   let label = null, fill = 0;
   if (mode === 'village' && !V.build.on && !paused()) { const n = V.nearby(); if (n) label = n.label; }
   else if (mode === 'raid' && !paused()) {
-    if (R.action) { label = R.action.a.label; fill = R.action.t / R.action.a.time; }
+    if (R.action) { label = R.action.a.label; fill = R.action.t / R.action.time; }
     else { const a = Raid.nearAct(); if (a) label = a.label; }
   }
   if (label !== actKey) { actKey = label; b.hidden = !label; if (label) b.querySelector('span').textContent = label; }
   b.querySelector('i').style.width = (fill * 100) + '%';
 }
 function doAction() {
-  audioInit();
   if (paused()) return;
   if (mode === 'raid') { Raid.doAct(); return; }
   if (mode !== 'village' || V.build.on) return;
   const n = V.nearby();
   if (!n) return;
-  if (n.kind === 'folk') { V.greet(n.f); openFolk(n.id); }
+  if (n.kind === 'folk') { V.greet(n.f); sfx('tap'); openFolk(n.id); }
   else if (n.kind === 'gate') openGate();
   else if (n.kind === 'home') openStash();
-  else if (n.kind === 'well') say('Sweet water. Nobody asks why.', hero.x, 3, hero.z);
-  else if (n.kind === 'elias') noteCard('Elias Hale', G.save.notes.includes('elias') ? 'The stone has his name. There is nothing under it. He is at the Heart, and he is waiting.' : 'You dug it yourself, the winter the fever took him. You still bring a candle. The ground has not sunk the way graves do.');
+  else if (n.kind === 'well') { sfx('drink'); say('Sweet water. Nobody asks why.', hero.x, 3, hero.z); }
+  else if (n.kind === 'elias') { sfx('bell'); noteCard('Elias Hale', G.save.notes.includes('elias') ? 'The stone has his name. There is nothing under it. He is at the Heart, and he is waiting.' : 'You dug it yourself, the winter the fever took him. You still bring a candle. The ground has not sunk the way graves do.'); }
 }
+function openBag(at) {
+  if (paused() || (mode !== 'village' && mode !== 'raid') || V.build.on || (mode === 'raid' && R.over)) return;
+  $('hint').hidden = true; waiting = null;
+  openSatchel('out', at);
+}
+function castArt(i) { if (mode === 'raid' && !paused()) Arts.cast(i); }
 
 /* ---------- hud ---------- */
 const arrows = [];
@@ -402,6 +349,10 @@ function updateHud(dt) {
   updateAct();
   showHint();
   if (!$('hint').hidden && performance.now() > hintUntil) $('hint').hidden = true;
+  if (mode === 'village' || mode === 'raid') {
+    const n = points(), mark = n ? String(n) : freshGear() ? 'new' : '', b = $('bag').lastElementChild;
+    if (b.dataset.mark !== mark) { b.dataset.mark = mark; b.textContent = n || ''; b.hidden = !mark; b.classList.toggle('new', mark === 'new'); }
+  }
   if (mode === 'village') {
     const key = 'v' + Object.values(G.save.mats).join() + G.save.silver + ',' + G.save.hearts;
     if (key !== hudKey) { hudKey = key; chips($('stock')); }
@@ -411,10 +362,13 @@ function updateHud(dt) {
   }
   if (mode !== 'raid') { $('hurt').style.opacity = mode === 'result' && R.on && R.hp <= 0 ? 0.6 : 0; return; }
   $('hpfill').style.width = (R.hp / R.st.maxHp * 100) + '%';
+  $('wardfill').style.width = (R.arts.ward ? Math.min(100, R.arts.ward.left / R.st.maxHp * 100) : 0) + '%';
   const load = Raid.load(), cap = R.st.capacity;
-  const key = [load, R.bag.c, R.bag.h, R.bag.gear.length, Raid.tonicCount(), R.bag.keys.length].join();
+  const key = [load, cap, G.save.xp, R.bag.c, R.bag.h, R.bag.gear.length, Raid.tonicCount(), R.bag.keys.length].join();
   if (key !== hudKey) {
     hudKey = key;
+    $('level').textContent = levelOf(G.save.xp);
+    $('xpfill').style.width = progress(G.save.xp) * 100 + '%';
     const s = $('satchel');
     s.textContent = 'Satchel ' + load + ' of ' + cap;
     s.classList.toggle('full', load > cap);
@@ -433,8 +387,16 @@ function updateHud(dt) {
   $('boss').hidden = !big;
   if (big) { const s = $('boss'); if (s.firstElementChild.textContent !== big.name) s.firstElementChild.textContent = big.name; s.querySelector('i').style.width = Math.max(0, big.hp / big.maxHp * 100) + '%'; }
   const b = $('lunge');
-  b.style.setProperty('--fill', R.charges === 2 ? 1 : (R.recharge / R.st.recharge).toFixed(3));
-  $('charges').textContent = '●'.repeat(R.charges) + '○'.repeat(2 - R.charges);
+  b.style.setProperty('--fill', R.charges === R.st.charges ? 1 : (R.recharge / R.st.recharge).toFixed(3));
+  $('charges').textContent = '●'.repeat(R.charges) + '○'.repeat(R.st.charges - R.charges);
+  for (const i of [0, 1]) {
+    const id = G.save.slots[i], a = $('art' + i);
+    if (a.hidden) continue;
+    const wait = Arts.waitFor(id), text = wait > 0 ? String(Math.ceil(wait)) : '';
+    a.style.setProperty('--fill', (1 - wait / Arts.fullWait(id)).toFixed(3));
+    a.classList.toggle('wait', wait > 0);
+    if (a.lastElementChild.textContent !== text) a.lastElementChild.textContent = text;
+  }
   $('hurt').style.opacity = R.hp <= 0 ? 0.75 : Math.max(R.hurtGlow, R.hp < R.st.maxHp * 0.3 ? 0.45 : 0);
   mapClock -= dt;
   if (mapClock <= 0) { mapClock = 0.15; Raid.drawMap($('map')); }
@@ -507,11 +469,13 @@ const press = (id, fn) => $(id).addEventListener('pointerdown', e => { e.prevent
 press('lunge', () => Raid.lunge());
 press('tonic', () => { if (mode === 'raid' && !paused()) Raid.drink(); });
 press('act', doAction);
+press('art0', () => castArt(0));
+press('art1', () => castArt(1));
 // a keyboard or screen reader sends only a click; a finger has already been handled on the way down
-for (const [id, fn] of [['lunge', () => Raid.lunge()], ['tonic', () => Raid.drink()], ['act', doAction]]) $(id).addEventListener('click', e => { if (e.timeStamp - pressedAt > 700) fn(); });
+for (const [id, fn] of [['lunge', () => Raid.lunge()], ['tonic', () => Raid.drink()], ['act', doAction], ['art0', () => castArt(0)], ['art1', () => castArt(1)]]) $(id).addEventListener('click', e => { if (e.timeStamp - pressedAt > 700) fn(); });
 $('buildbtn').addEventListener('click', () => {
   if (mode !== 'village') return;
-  audioInit();
+  sfx('grab');
   makeThumbs();
   $('hint').hidden = true; waiting = null;
   V.startBuild();
@@ -519,10 +483,12 @@ $('buildbtn').addEventListener('click', () => {
   renderTray();
 });
 $('mapbtn').addEventListener('click', () => $('mapbtn').classList.toggle('big'));
-for (const b of document.querySelectorAll('.mute')) b.addEventListener('click', () => {
-  setMuted(!audio.muted);
-  for (const o of document.querySelectorAll('.mute')) o.textContent = audio.muted ? 'Unmute' : 'Mute';
-});
+$('bag').prepend(icon('satchel'));
+$('bag').addEventListener('click', () => openBag(points() ? 'skills' : freshGear() ? 'gear' : null));
+$('panel').addEventListener('click', e => { if (e.target === $('panel')) { sfx('tap'); closePanel(); } });   // a tap beside the sheet closes it
+sound.changed = () => { for (const o of document.querySelectorAll('.mute')) o.textContent = sound.muted ? 'Unmute' : 'Mute'; };
+sound.changed();
+for (const b of document.querySelectorAll('.mute')) b.addEventListener('click', () => setMuted(!sound.muted));
 const KEYMAP = {KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0]};
 function keyStick() {
   let x = 0, y = 0;
@@ -531,20 +497,25 @@ function keyStick() {
   stick.x = x / l; stick.y = y / l;
 }
 window.addEventListener('keydown', e => {
+  if (e.code === 'Escape' && panelOpen() && $('card').hidden) { closePanel(); return; }
   if ((mode !== 'raid' && mode !== 'village') || paused()) return;
   if (KEYMAP[e.code] && !V.build.on) { e.preventDefault(); keys.add(e.code); keyStick(); }
   if (e.code === 'Space' && mode === 'raid') { e.preventDefault(); Raid.lunge(); }
   if (e.code === 'KeyE') doAction();
   if (e.code === 'KeyQ' && mode === 'raid') Raid.drink();
+  if (e.code === 'KeyI') openBag();
+  if (e.code === 'Digit1') castArt(0);
+  if (e.code === 'Digit2') castArt(1);
 });
 window.addEventListener('keyup', e => { if (keys.delete(e.code)) keyStick(); });
 window.addEventListener('blur', endTouch);
 
 $('enter').addEventListener('click', () => {
-  audioInit();
   mode = 'village';
   syncUI();
   if (!G.save.seenHelp) { G.save.seenHelp = true; persist(); hint('This is your village. The main gate at the top leads out to raid. Walk up to anyone to talk.', 9); }
+  else if (points()) hint('You have ' + points() + (points() === 1 ? ' skill point' : ' skill points') + '. Open your satchel to spend them.', 8);
+  else if (G.save.gear.some(g => g.keep && g.fresh)) hint("Elias's coat is in your satchel. Nobody else will wear it.", 8);
 });
 let sure = 0;
 $('fresh').addEventListener('click', () => {
@@ -568,6 +539,7 @@ function tick(dt) {
     const atGate = V.updateVillage(dt, paused() ? ZERO : stick);
     if (atGate && !paused()) openGate();
   } else if ((mode === 'raid' && !paused()) || mode === 'result') Raid.updateRaid(dt, mode === 'raid' ? stick : ZERO);
+  ear.x = hero.x; ear.z = hero.z;
   updateFx(mode === 'raid' && (paused() || R.hitStop > 0) ? 0 : dt);
   updateHud(dt);
 }
@@ -598,6 +570,7 @@ async function boot(data) {
   R.events.note = id => noteCard(NOTES[id].title, NOTES[id].text);
   R.events.gear = findCard;
   R.events.end = showResult;
+  R.events.level = level => { banner('Level ' + level, 'A skill point. Open your satchel to spend it.'); hudKey = ''; };
   V.enterVillage('title');
   mode = 'title';
   syncUI();
@@ -622,6 +595,8 @@ const api = {
   gate: openGate, folk: openFolk, stash: openStash, act: doAction, tray: renderTray,
   lunge: (x, z) => Raid.lunge(x, z),
   drink: () => Raid.drink(),
+  bag: openBag, cast: castArt, stats: () => stats(R.on ? R.worn : wornGear()), makeGear,
+  sound: {state: soundState, skip: skipToEnd, endRest, next: nextPiece, play: sfx},
   warp(x, z) { hero.x = x; hero.z = z; if (mode === 'raid') aim(x, z - 1.6, 1, 1, true); else aim(x, z - 1.4, 1, 1, true); },
   info: () => renderer.info.render,
   mem: () => renderer.info.memory,

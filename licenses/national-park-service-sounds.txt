@@ -1,0 +1,10 @@
+Recordings by the U.S. National Park Service, from the sound libraries of Yellowstone and Rocky Mountain
+national parks and the National Park Service sound gallery. Four of them were made together with the
+Acoustic Atlas at Montana State University.
+
+The Yellowstone sound library says:
+"The files available here were recorded in the park and are in the public domain. They may be downloaded and
+used without limitation; however, please credit the "National Park Service" where appropriate."
+
+Used as raw material for the sound effects and ambience in audio/. Each recording, its address and who made it
+are listed in tools/audio/sources.txt.

@@ -9,9 +9,12 @@ The game uses JavaScript modules, so opening index.html straight from disk will 
 """
 import functools
 import http.server
+import io
 import os
+import re
 import socket
 import sys
+from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -25,17 +28,38 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         '.mjs': 'text/javascript',
         '.glb': 'model/gltf-binary',
         '.png': 'image/png',
+        '.mp3': 'audio/mpeg',
+        '.json': 'application/json',
     }
 
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')  # always load the latest edit
+        self.send_header('Accept-Ranges', 'bytes')
         super().end_headers()
 
     def send_head(self):
-        if any(part.startswith('.') for part in self.path.split('?')[0].split('/') if part):
+        if any(part.startswith('.') for part in unquote(self.path.split('?')[0]).split('/')):
             self.send_error(404)  # keep .git and friends private
             return None
-        return super().send_head()
+        file = self.translate_path(self.path)
+        wanted = re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
+        if not wanted or not os.path.isfile(file):
+            return super().send_head()
+        # an iPhone asks for music in pieces, and plays nothing from a server that only sends whole files
+        size = os.path.getsize(file)
+        first, last = int(wanted[1]), min(int(wanted[2] or size), size - 1)
+        if first > last:
+            self.send_error(416)
+            return None
+        with open(file, 'rb') as f:
+            f.seek(first)
+            piece = f.read(last - first + 1)
+        self.send_response(206)
+        self.send_header('Content-Type', self.guess_type(file))
+        self.send_header('Content-Range', f'bytes {first}-{last}/{size}')
+        self.send_header('Content-Length', str(len(piece)))
+        self.end_headers()
+        return io.BytesIO(piece)
 
 
 def lan_ip():

@@ -1,12 +1,14 @@
 """Drives the game with real touch events, the way a phone would."""
-import asyncio, json
+import asyncio, json, time
 from harness import *
 async def main():
     async with async_playwright() as p:
         b, pg, errs = await open_page(p, w=390, h=750, scale=1)
         cdp = await pg.context.new_cdp_session(pg)
         ev = pg.evaluate
-        async def touch(kind, pts): await cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, x, y in pts]})
+        async def touch(kind, pts, **more): await cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, x, y in pts], **more})
+        async def rest(x, y):   # hold still before lifting. This browser never ends a glide, and it swallows the next tap to stop it
+            await pg.wait_for_timeout(250); await touch('touchMove', [(1, x - 1, y - 1)]); await pg.wait_for_timeout(100); await touch('touchEnd', [])
         async def step(s=0.2): await ev(f'window.game.step({s}); window.game.render()')
         await ev('window.game.manual(true)')
         await pg.tap('#enter'); await step(0.3)
@@ -21,7 +23,8 @@ async def main():
         check('light push creeps', await ev('window.game.hero.sneak && window.game.hero.moving'))
         await touch('touchEnd', [])
         await step(2.5)
-        await touch('touchStart', [(1, 150, 450)]); await touch('touchMove', [(1, 230, 450)]); await touch('touchEnd', [])
+        t = time.time() - 0.2   # a flick of 80 ms, however busy this machine is
+        await touch('touchStart', [(1, 150, 450)], timestamp=t); await touch('touchMove', [(1, 230, 450)], timestamp=t + 0.05); await touch('touchEnd', [], timestamp=t + 0.08)
         check('flick lunges', await ev('!!window.game.R.lunge'), 'charges ' + str(await ev('window.game.R.charges')))
         await step(2.5)
         await touch('touchStart', [(1, 120, 550)]); await touch('touchStart', [(1, 120, 550), (2, 300, 420)]); 
@@ -34,6 +37,30 @@ async def main():
         check('one tap drinks one tonic', await ev('window.game.G.save.tonics') == 2, str(await ev('window.game.G.save.tonics')))
         await ev('window.game.R.free = 0; window.game.R.hp = 30'); await pg.wait_for_timeout(900); await ev('document.getElementById("tonic").focus()'); await pg.keyboard.press('Enter'); await step(0.1)
         check('keyboard can drink too', await ev('window.game.G.save.tonics') == 1)
+        # abilities: one touch, one cast, and the other thumb keeps walking
+        await ev('Object.assign(window.game.G.save, {xp:700, skills:{sharp:1,spin:1,trim:1,flare:1}, slots:["spin","flare"]}); window.game.go("orchard")'); await step(0.3)
+        mid = lambda sel: ev(f'(()=>{{const r=document.querySelector("{sel}").getBoundingClientRect(); return [r.x+r.width/2, r.y+r.height/2]}})()')
+        a, c = await mid('#art0'), await mid('#art1')
+        await touch('touchStart', [(1, *a)]); await touch('touchEnd', []); cd = await ev('window.game.R.arts.cd.spin'); await step(1); await pg.wait_for_timeout(400)
+        check('one touch, one cast', cd == 8 and 6.5 < await ev('window.game.R.arts.cd.spin') < 7.2, str(await ev('window.game.R.arts.cd.spin')))
+        z, c0 = await ev('window.game.hero.z'), await ev('window.game.R.charges')
+        await touch('touchStart', [(1, 150, 500)]); await touch('touchMove', [(1, 150, 430)]); await step(0.4)
+        await touch('touchStart', [(1, 150, 430), (2, *c)]); await step(0.5); await pg.wait_for_timeout(300)   # a slow release is no flick
+        check('an ability while walking', await ev('window.game.R.arts.cd.flare') > 11 and await ev('window.game.hero.z') < z - 3 and await ev('window.game.R.charges') == c0, f"{z:.1f} -> {await ev('window.game.hero.z'):.1f}")
+        await touch('touchEnd', []); await step(0.2)
+        # the satchel
+        await touch('touchStart', [(1, *await mid('#bag'))]); await touch('touchEnd', []); await pg.wait_for_timeout(100)
+        check('a touch opens the satchel', not await ev('document.getElementById("panel").hidden'))
+        await pg.tap('#see-skills'); await touch('touchStart', [(1, 200, 520)])
+        for k in range(1, 11): await touch('touchMove', [(1, 200, 520 - 14 * k)]); await pg.wait_for_timeout(16)
+        await rest(200, 380); await pg.wait_for_timeout(100)
+        check('the skills scroll under a thumb', await ev('document.getElementById("pbody").scrollTop') > 40 and await ev('window.scrollY') == 0, str(await ev('document.getElementById("pbody").scrollTop')))
+        await pg.tap('#see-sound'); x, y = await mid('#vol-music')
+        await touch('touchStart', [(1, x + 40, y)])
+        for k in range(1, 9): await touch('touchMove', [(1, x + 40 - 12 * k, y)])
+        await touch('touchEnd', []); v = await ev('+document.getElementById("vol-music").value'); check('the volume slides', 20 < v < 65 and v == await ev('Math.round(JSON.parse(localStorage.getItem("co-sound")).music*100)'), str(v))
+        await touch('touchStart', [(1, 200, 40)]); await touch('touchEnd', []); await pg.wait_for_timeout(100)
+        check('a touch beside it closes it', await ev('document.getElementById("panel").hidden') and await ev('window.game.R.charges') == c0)
         await ev('window.game.village()'); await step(0.5)
         await ev('const s=window.game.G.save; s.mats.t=99; s.mats.s=99; s.mats.b=99; s.silver=99')
         await ev('window.game.warp(0,3)'); await step(1)
@@ -48,7 +75,7 @@ async def main():
         y = box['y'] + box['height'] / 2
         await touch('touchStart', [(1, 320, y)])
         for k in range(1, 11): await touch('touchMove', [(1, 320 - 22 * k, y)]); await pg.wait_for_timeout(16)
-        await touch('touchEnd', []); await pg.wait_for_timeout(900)
+        await rest(100, y); await pg.wait_for_timeout(100)
         check('tray swipes sideways', await ev('document.querySelector(".items").scrollLeft') > 40, str(await ev('document.querySelector(".items").scrollLeft')))
         await pg.tap('#tab-Yard'); await step(0.1); await pg.screenshot(path=f'{SHOTS}/t_build.png')
         check('page never scrolled', await ev('window.scrollY') == 0 and await ev('window.scrollX') == 0)

@@ -1,13 +1,17 @@
 // The carver: model, carried weapon and walking.
-import {Actor, PROPS, scene, clamp, turn, pushOut} from './core.js';
+import {Actor, CHARS, PROPS, scene, clamp, turn, pushOut} from './core.js';
 import {WEAPONS} from './items.js';
+import {sfx} from './audio.js';
 
-export const hero = {actor: null, x: 0, z: 0, yaw: Math.PI, moving: false, sneak: false, weapon: null};
+// floor: which footstep to use. twist: extra turn on top of the heading, for the Reaping Turn
+export const hero = {actor: null, x: 0, z: 0, yaw: Math.PI, twist: 0, moving: false, sneak: false, weapon: null, floor: 'step', stride: 0};
+const LENT = {caster: ['Spellcast_Shoot', 'Spellcast_Raise']};   // moves the carver learned from the dead: every model shares one skeleton
 
 export function spawnHero(x, z, yaw, weapon) {
   if (hero.actor) hero.actor.dispose();
+  for (const [from, names] of Object.entries(LENT)) for (const n of names) CHARS.hero.clips[n] = CHARS[from].clips[n];
   hero.actor = new Actor('hero', {height: 2.05});
-  Object.assign(hero, {x, z, yaw, moving: false, sneak: false, held: null});
+  Object.assign(hero, {x, z, yaw, twist: 0, moving: false, sneak: false, held: null, stride: 0});
   scene.add(hero.actor.group);
   equip(weapon);
   hero.actor.play('Idle', {part: 'lo', fade: 0});
@@ -30,20 +34,22 @@ export function equip(weapon) {
 }
 export function place() {
   hero.actor.group.position.set(hero.x, 0, hero.z);
-  hero.actor.group.rotation.y = hero.yaw;
+  hero.actor.group.rotation.y = hero.yaw + hero.twist;
 }
 // stick is {x, y} with length up to 1; a light push walks, a full push runs
-export function walk(dt, stick, speed, colliders, bounds) {
-  const mag = Math.min(1, Math.hypot(stick.x, stick.y));
+export function walk(dt, stick, speed, colliders, bounds, creep = 1) {
+  const mag = Math.min(1, Math.hypot(stick.x, stick.y)), px = hero.x, pz = hero.z;
   hero.moving = mag > 0.12;
   hero.sneak = hero.moving && mag < 0.62;
   if (hero.moving) {
-    const sp = speed * (hero.sneak ? 0.5 : 0.6 + 0.4 * mag);
+    const sp = speed * (hero.sneak ? 0.5 * creep : 0.6 + 0.4 * mag);
     hero.x += stick.x / mag * sp * dt;
     hero.z += stick.y / mag * sp * dt;
     hero.yaw = turn(hero.yaw, Math.atan2(stick.x, stick.y), dt * 14);
   }
   confine(colliders, bounds);
+  hero.stride += Math.hypot(hero.x - px, hero.z - pz);
+  if (hero.stride > (hero.sneak ? 1.05 : 1.6)) { hero.stride = 0; sfx(hero.floor, {vol: hero.sneak ? 0.35 : 1}); }
 }
 export function confine(colliders, bounds) {
   hero.x = clamp(hero.x, bounds.x0, bounds.x1);

@@ -34,7 +34,45 @@ The crypt key is in the gravedigger's trunk. The crypt holds the chapel key. The
 
 ## Weapons and gear (built)
 
-Carving Knives are always yours. Short Sword, Hatchet, Great Axe and Greatsword are forged or found. Finds come in common, Fine, Grim and Relic, and the better ones carry perks. One charm can be worn.
+Six places to wear something: hands, head, body, gloves, feet and a charm. The satchel is where you choose.
+
+- Carving Knives are always yours. Short Sword, Hatchet, Great Axe and Greatsword are forged or found.
+- Clothes give one or two small things each: quiet, health, light, carrying room, speed. Wren sews four of them.
+- Finds come in common, Fine, Grim and Relic, and the better ones carry perks. A relic has its own name.
+- You can put a find on during the raid. It is only yours if you get home with it.
+- Elias's Coat hangs by the door from the first day. It cannot be sold. It still smells of apples.
+- The chest holds 60 pieces. Past that, the poorest spares are sold for you.
+
+Clothes do not show on the carver yet. Only the weapon does.
+
+## Skills and abilities (built)
+
+Experience comes from finding places, reading notes, opening things and putting the dead down. It is kept when you die. Each level is one point, up to level 20, so nobody learns everything.
+
+| Root | Abilities | The rest |
+|---|---|---|
+| Knife: what the hand remembers | Reaping Turn, Bone Splinters | Damage, swing speed, ambush, a third lunge |
+| Lantern: what the dark gives back | Flare, Burning Oil | Light and luck, tonics, cooldowns, more damage to the helpless |
+| Grave: what the ground taught you | Grave Hands, Bone Ward | Health, creeping, healing from kills, one refused death |
+
+Two abilities can be carried at a time. In the village you can forget it all and choose again, for nothing.
+
+Grave Hands belong to the ones the village gave to the ground. They know who you are.
+
+## Sound (built)
+
+- Six pieces. One tune, A D E F, runs through five of them. It is first heard in "Two Beds" in the village and comes back in brass for the Miller. "One Candle" is a lullaby for Elias, with a tune of its own.
+- Each place has its own piece and its own air: wind in the Orchard, a hollow room in the chapel, water at the mill. Between pieces there is only the air.
+- Drums rise while something awake is close.
+- The dead are voiced by bison, bears, a fox and an elk.
+
+| Piece | Where |
+|---|---|
+| Two Beds, One Candle | The village |
+| The Rotting Rows | The Near Orchard |
+| The Count | Hollow Chapel |
+| The Stopped Wheel | The Drowned Mill |
+| Draw Your Lots | The Miller |
 
 ## The village (built)
 
@@ -42,7 +80,7 @@ Carving Knives are always yours. Short Sword, Hatchet, Great Axe and Greatsword 
 |---|---|
 | Hobb the Smith | Forge upgrade, new weapons |
 | Mother Ysolde, Bone-setter | Infirmary upgrade, tonics |
-| Wren the Stitcher | Loom upgrade (carry more, grab loot from further) |
+| Wren the Stitcher | Loom upgrade (carry more, grab loot from further), new clothes |
 | The Widow Marrow | Lantern rite, burning a heartstone free (+4 health for good) |
 | The Tallyman | Buys heartstones and gear, sells materials |
 

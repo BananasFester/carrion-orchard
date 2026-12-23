@@ -7,17 +7,19 @@ Optional environment variables:
 """
 import mimetypes
 import os
+import re
 import sys
 from pathlib import Path
 
 from playwright.async_api import async_playwright  # noqa: F401  (tests import it from here)
 
+sys.stdout.reconfigure(errors='replace')  # not every console can print every sign the game uses
 SITE = Path(__file__).resolve().parent.parent
 SHOTS = Path(__file__).resolve().parent / 'shots'
 SHOTS.mkdir(exist_ok=True)
 THREE_DIR = os.environ.get('THREE_DIR')
 CHROME = os.environ.get('CHROME')
-TYPES = {'.js': 'text/javascript', '.glb': 'model/gltf-binary', '.html': 'text/html', '.png': 'image/png'}
+TYPES = {'.js': 'text/javascript', '.glb': 'model/gltf-binary', '.html': 'text/html', '.png': 'image/png', '.mp3': 'audio/mpeg', '.json': 'application/json'}
 FAILED = []
 
 
@@ -33,7 +35,12 @@ async def site(route):
     if SITE not in file.parents or not file.is_file():
         return await route.fulfill(status=404, body='not found')
     kind = TYPES.get(file.suffix) or mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
-    await route.fulfill(body=file.read_bytes(), content_type=kind)
+    body, wanted = file.read_bytes(), re.fullmatch(r'bytes=(\d+)-(\d*)', route.request.headers.get('range', ''))
+    if not wanted:
+        return await route.fulfill(body=body, content_type=kind)
+    first, last = int(wanted[1]), min(int(wanted[2] or len(body)), len(body) - 1)  # music is asked for in pieces
+    await route.fulfill(status=206, body=body[first:last + 1], content_type=kind,
+                        headers={'Accept-Ranges': 'bytes', 'Content-Range': f'bytes {first}-{last}/{len(body)}'})
 
 
 async def cdn(route):

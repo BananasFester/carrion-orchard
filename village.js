@@ -1,7 +1,8 @@
 // The village: walls, main gate, villagers, and everything you can move or build.
 import {THREE, V3, $, rand, clamp, turn, scene, camera, renderer, Actor, PROPS, MATS, prop, bakeStatic, disposeTree, glow, blob,
-  groundTexture, seeded, lightPool, lamp, aim, toScreen, sfx, spray, pushOut} from './core.js';
-import {G, BUILD_BY_ID, FOLK, persist, pay, canPay, gearById} from './items.js';
+  groundTexture, seeded, lightPool, lamp, aim, toScreen, spray, pushOut} from './core.js';
+import {G, BUILD_BY_ID, FOLK, persist, pay, canPay, wornGear} from './items.js';
+import {sfx} from './audio.js';
 import {hero, spawnHero, walk, locomotion, place} from './hero.js';
 
 export const WALL = {x: 15, z0: -17, z1: 17};
@@ -182,7 +183,8 @@ export function enterVillage(spawn) {
   for (const it of G.save.layout) addItem(it);
   buildFolk();
   const at = spawn === 'gate' ? {x: 0, z: -12.5, yaw: 0} : spawn === 'title' ? {x: 0.5, z: 3.5, yaw: 0.2} : {x: 0, z: 6, yaw: Math.PI};
-  spawnHero(at.x, at.z, at.yaw, gearById(G.save.weapon));
+  spawnHero(at.x, at.z, at.yaw, wornGear().weapon);
+  hero.floor = 'step';
   build.on = false; build.ghost = null; build.sel = -1;
   renderer.toneMappingExposure = 1.42;   // home is easier on the eyes than the orchard
 }
@@ -243,7 +245,7 @@ export function updateVillage(dt, stick) {
   place();
   hero.actor.mixer.update(dt);
   const near = !build.on && hero.z < WALL.z0 + 7 && Math.abs(hero.x) < 5;
-  if (near && doorOpen === 0) sfx.open();
+  if (near && doorOpen === 0) sfx('gate', {at: {x: 0, z: WALL.z0}});
   doorOpen = clamp(doorOpen + (near ? dt * 1.4 : -dt * 1.4), 0, 1);
   if (doors.left) { doors.left.rotation.y = doorOpen * 1.75; doors.right.rotation.y = -doorOpen * 1.75; }
 
@@ -252,6 +254,7 @@ export function updateVillage(dt, stick) {
     if (f.next <= 0) {
       f.next = rand(4, 10);
       f.actor.play('Interact', {once: true, fade: 0.2, restart: true});
+      if (f.id === 'smith') sfx('anvil', {at: f, wait: 0.35});
     } else if (f.actor.cur[''] && !f.actor.cur[''].isRunning()) f.actor.play('Idle', {fade: 0.25});
     f.actor.group.rotation.y = turn(f.actor.group.rotation.y, f.yaw, dt * 6);
     f.actor.mixer.update(dt);
@@ -450,7 +453,8 @@ export function confirmGhost() {
     const fresh = addItem(e.it);
     if (f) { f.home = fresh; moveFolk(fresh); }
   }
-  sfx.place();
+  sfx('place');
+  if (g.isNew && g.def.bonus) sfx('built', {wait: 0.2});
   spray(g.it.x, 0.3, g.it.z, '#8a7460', 26, 3.2);
   const again = g.isNew && g.def.cat === 'Fences' && canPay(g.def.cost) ? {t: g.def.id, x: g.it.x, z: g.it.z, r: g.it.r, len: Math.max(...g.def.fp) * 2} : null;
   clearGhost();
@@ -476,7 +480,7 @@ export function removeSelected() {
   G.save.layout.splice(G.save.layout.indexOf(e.it), 1);
   spray(e.it.x, 0.5, e.it.z, '#8a7460', 20, 3);
   removeEntry(e);
-  sfx.chop();
+  sfx('apart');
   clearGhost();
   persist();
 }

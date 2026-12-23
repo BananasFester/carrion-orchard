@@ -1,0 +1,8 @@
+RPG Audio and Impact Sounds
+Created and distributed by Kenney (www.kenney.nl)
+
+License: Creative Commons Zero, CC0
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Free to use in personal, educational and commercial projects. Credit is not mandatory.
+Used as raw material for the sound effects in audio/. See tools/audio/sources.txt.

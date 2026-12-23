@@ -1,4 +1,4 @@
-// Shared engine: renderer, camera, lights, models, characters, effects, sound.
+// Shared engine: renderer, camera, lights, models, characters, effects.
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
@@ -435,65 +435,3 @@ export function say(text, x, y, z, cls) {
   fx.appendChild(el);
   setTimeout(() => el.remove(), 1300);
 }
-
-/* ---------- sound (all synthesised) ---------- */
-let ac = null, noise = null;
-export const audio = {muted: false};
-export function audioInit() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  try {
-    if (!ac) {
-      ac = new AC();
-      noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-      const d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-      src.buffer = noise; src.loop = true; f.type = 'lowpass'; f.frequency.value = 220; g.gain.value = audio.muted ? 0 : 0.06;
-      src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
-      ac.wind = g;
-    }
-    const r = ac.resume();
-    if (r && r.catch) r.catch(() => {});
-  } catch (e) { ac = null; }
-}
-export function setMuted(m) { audio.muted = m; if (ac && ac.wind) ac.wind.gain.value = m ? 0 : 0.06; if (!m) audioInit(); }
-function hiss(type, f0, f1, dur, gain, q) {
-  if (!ac || audio.muted) return;
-  const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  src.buffer = noise; f.type = type; f.Q.value = q || 1;
-  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(f); f.connect(g); g.connect(ac.destination);
-  src.start(t, Math.random() * 0.4, dur + 0.05);
-}
-function tone(f0, f1, dur, gain, type, delay = 0) {
-  if (!ac || audio.muted) return;
-  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
-  o.type = type || 'sine';
-  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
-}
-const lastSound = {};
-function throttled(name, gap, fn) { const n = performance.now(); if (n - (lastSound[name] || 0) > gap) { lastSound[name] = n; fn(); } }
-export const sfx = {
-  swing: () => hiss('bandpass', 900, 2600, 0.11, 0.13, 2),
-  hit: () => throttled('hit', 50, () => { hiss('bandpass', 600, 240, 0.08, 0.34, 3); tone(140, 75, 0.09, 0.22); }),
-  lunge: () => { hiss('bandpass', 500, 3200, 0.2, 0.32, 1.4); tone(120, 60, 0.18, 0.2); },
-  carve: () => throttled('carve', 60, () => { hiss('highpass', 3200, 1500, 0.06, 0.4); hiss('lowpass', 2200, 260, 0.2, 0.5); tone(175, 48, 0.24, 0.55); }),
-  hurt: () => throttled('hurt', 120, () => { tone(120, 40, 0.34, 0.65); hiss('lowpass', 560, 110, 0.26, 0.38); }),
-  grab: () => throttled('grab', 45, () => tone(rand(420, 500), 880, 0.08, 0.12, 'triangle')),
-  coin: () => throttled('coin', 60, () => { tone(1500, 1500, 0.07, 0.09, 'square'); tone(2100, 2100, 0.12, 0.08, 'square', 0.06); }),
-  rise: () => throttled('rise', 500, () => { tone(58, 100, 0.5, 0.18); hiss('bandpass', 220, 480, 0.45, 0.18, 6); }),
-  scream: () => { tone(880, 210, 0.9, 0.2, 'sawtooth'); hiss('bandpass', 1900, 500, 0.8, 0.18, 9); },
-  open: () => { hiss('bandpass', 250, 700, 0.35, 0.3, 8); tone(90, 70, 0.2, 0.3, 'square'); },
-  dig: () => throttled('dig', 180, () => hiss('lowpass', 900, 200, 0.16, 0.4)),
-  chop: () => throttled('chop', 120, () => { hiss('bandpass', 1200, 500, 0.07, 0.35, 2); tone(220, 90, 0.1, 0.3); }),
-  place: () => { tone(130, 60, 0.2, 0.45); hiss('lowpass', 700, 150, 0.2, 0.35); },
-  rare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.55, 0.13, 'triangle', i * 0.09)),
-  bell: () => { tone(392, 390, 1.4, 0.16); tone(588, 586, 1.1, 0.08); tone(784, 780, 0.7, 0.05); },
-  home: () => [392, 523, 659].forEach((f, i) => tone(f, f, 0.5, 0.16, 'triangle', i * 0.12)),
-  cast: () => throttled('cast', 100, () => { tone(300, 900, 0.35, 0.12, 'sawtooth'); hiss('bandpass', 700, 2400, 0.35, 0.12, 8); }),
-  thud: () => { tone(80, 30, 0.45, 0.8); hiss('lowpass', 500, 80, 0.4, 0.5); },
-};

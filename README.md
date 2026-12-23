@@ -34,8 +34,12 @@ Progress is saved in the browser, per address. A new address starts a new villag
 | Lunge | Flick, tap a second finger, or tap Lunge | Space |
 | Talk, open, search | Action button | E |
 | Drink a tonic | Tonic button | Q |
+| Use an ability | The two round buttons beside Lunge, once you have learned one | 1 and 2 |
+| Open the satchel | Satchel button | I |
 
 Your blade swings on its own when something is in reach.
+
+The satchel holds what you wear, what you have learned, the notes you have found, and the music and effects volume.
 
 ## Layout
 
@@ -43,16 +47,24 @@ Your blade swings on its own when something is in reach.
 |---|---|
 | `index.html` | Page, styles and screens |
 | `game.js` | Screens, panels, input, main loop |
-| `core.js` | Renderer, camera, loading, characters, effects, sound |
-| `items.js` | Weapons, gear, villagers, buildings, notes, saving |
+| `core.js` | Renderer, camera, loading, characters, effects |
+| `ui.js` | Panels and cards |
+| `satchel.js` | The satchel: gear, skills, journal, sound |
+| `items.js` | Weapons, clothes, charms, villagers, buildings, notes, saving |
+| `skills.js` | Experience, levels and the skills |
+| `abilities.js` | What the six abilities do in a raid |
+| `audio.js` | Music, ambience and sound effects |
+| `icons.js` | Drawn icons for gear, skills and buttons |
 | `village.js` | The walkable village, build mode, the gate |
 | `areas.js` | The three raid maps |
 | `raid.js` | Enemies, combat, looting, the raid map |
 | `hero.js` | The player character |
 | `m/` | Models and textures |
+| `audio/` | Finished music, loops and effects |
 | `icons/` | Home screen icon. `icon.svg` is the original, the PNGs are exports of it |
 | `manifest.webmanifest` | Tells phones the game's name and icons |
 | `tools/` | Rebuilds the model files from the KayKit packs |
+| `tools/audio/` | Rebuilds the music and effects, and lists every source |
 | `tests/` | Browser tests |
 | `DESIGN.md` | Game design and story (spoilers) |
 | `CLAUDE.md` | Notes for Claude Code |
@@ -65,13 +77,20 @@ python -m playwright install chromium
 python tests/flows.py                      # the whole loop once
 python tests/touch.py                      # real touch events
 python tests/saves.py                      # old and missing saves
+python tests/gear.py                       # finding, wearing and selling gear
+python tests/skills.py                     # levels, and what each ability does
+python tests/sound.py                      # every sound loads, plays and stays below clipping
 python tests/balance.py none orchard 0.6   # a bot fights: gear, area, skill
 ```
 
-They run headless with software rendering, so they take a few minutes. Screenshots land in `tests/shots/`.
+They run headless with software rendering. Each is its own process, so you can run them side by side. Screenshots land in `tests/shots/`.
+
+The sound test measures. It cannot tell whether something sounds good, so listen on a phone after changing the audio.
 
 ## Credits
 
 - 3D models: [KayKit](https://www.kaylousberg.com) by Kay Lousberg, CC0. License files are in `licenses/`.
+- Music: written for this game, played by the [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) instruments by S. Christian Collins.
+- Sound effects: recordings from the U.S. National Park Service ([Yellowstone](https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm), [Rocky Mountain](https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm), [sound gallery](https://www.nps.gov/subjects/sound/gallery.htm)), four of them made with the MSU Acoustic Atlas, and foley by [Kenney](https://www.kenney.nl), CC0. `tools/audio/sources.txt` names each one.
 - [Three.js](https://threejs.org) 0.170.0 (MIT), loaded from jsDelivr.
 - IM Fell English fonts, loaded from Google Fonts.

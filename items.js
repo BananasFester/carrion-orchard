@@ -1,7 +1,31 @@
-// Everything that is data: the save, weapons and charms, villagers, things you can build, notes.
+// Everything that is data: the save, gear, villagers, things you can build, notes.
 import {pick, rand, irand} from './core.js';
+import {learnedGives, mendSkills, pastDeeds} from './skills.js';
 
-/* ---------- weapons and charms ---------- */
+/* ---------- what gear and skills can do ---------- */
+// Every bonus in the game is one of these. stats() adds them up, whatever they come from.
+const pct = v => Math.round(v * 100) + '%';
+export const GIVES = {
+  hp: v => `+${v} health`,
+  dmg: v => `Cuts ${pct(v)} deeper`,
+  haste: v => `Swings ${pct(v)} sooner`,
+  lunge: v => `Lunges cut ${pct(v)} deeper`,
+  quick: v => `Lunge returns ${pct(v)} sooner`,
+  speed: v => `Walks ${pct(v)} faster`,
+  creep: v => `Creeps ${pct(v)} faster`,
+  quiet: v => `${pct(v)} harder to notice`,
+  light: v => `Your lantern reaches ${pct(v)} further`,
+  luck: () => 'Better finds',
+  silver: v => `+${pct(v)} silver found`,
+  carry: v => `Carry ${v} more`,
+  work: v => `Digs, chops and opens ${pct(v)} faster`,
+  leech: v => `Each kill mends ${v} health`,
+  marrow: v => `+${v} bone from every kill`,
+  cool: v => `Abilities return ${pct(v)} sooner`,
+};
+
+/* ---------- gear ---------- */
+export const SLOTS = [{id: 'weapon', name: 'Hands'}, {id: 'hood', name: 'Head'}, {id: 'coat', name: 'Body'}, {id: 'gloves', name: 'Gloves'}, {id: 'boots', name: 'Feet'}, {id: 'charm', name: 'Charm'}];
 export const WEAPONS = {
   knives:     {name: 'Carving Knives', dmg: 1.0, cd: 0.54, reach: 1.95, hits: 2, anim: ['1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Slice_Diagonal'], speed: 2.3, at: 0.12, len: 0.38, model: null, note: 'Quick. Cuts two at once.'},
   sword:      {name: 'Short Sword', dmg: 1.55, cd: 0.64, reach: 2.25, hits: 2, anim: ['1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Slice_Diagonal'], speed: 2.0, at: 0.14, len: 0.42, model: 'w-sword_1handed', note: 'Balanced, with a longer reach.'},
@@ -15,58 +39,82 @@ export const RARITY = [
   {id: 'grim', label: 'Grim', color: '#7fa6e8', mul: 1.4, perks: 1, silver: 36},
   {id: 'relic', label: 'Relic', color: '#e9a13c', mul: 1.7, perks: 2, silver: 75},
 ];
-export const PERKS = {
-  leech:  {text: 'Each kill mends 5 health'},
-  quick:  {text: 'Lunge returns a quarter sooner'},
-  greed:  {text: '+25% silver found'},
-  marrow: {text: '+1 bone from every kill'},
-  ward:   {text: '+20 health'},
-  luck:   {text: 'Better finds'},
-  light:  {text: 'Your lantern reaches further'},
+// clothes: one or two small things each, stronger when rarer
+export const CLOTHES = {
+  burial:   {slot: 'hood', name: 'Burial Hood', gives: {quiet: 0.07}, note: 'Cut from a shroud. Eyes slide off it.', relic: 'Whose Face Was This'},
+  cowl:     {slot: 'hood', name: 'Boiled Cowl', gives: {hp: 8}, note: 'Boiled hide, with a slit to see through.', relic: "The Choirmaster's Hush"},
+  lampcap:  {slot: 'hood', name: 'Lamp Cap', gives: {light: 0.08, luck: 0.02}, note: 'Somebody worked under the ground in this.', relic: 'Left Burning'},
+  carver:   {slot: 'coat', name: "Carver's Coat", gives: {hp: 14}, note: 'Stiff with old work.', relic: 'What the Butcher Wore'},
+  shroud:   {slot: 'coat', name: 'Shroud', gives: {hp: 6, quiet: 0.06}, note: 'Light as breath. It smells of lilies and lime.', relic: "Winter's Share"},
+  drover:   {slot: 'coat', name: "Drover's Coat", gives: {hp: 6, carry: 6}, note: 'Deep pockets, and pockets inside the pockets.', relic: 'The Long Way Home'},
+  elias:    {slot: 'coat', name: "Elias's Coat", gives: {hp: 8, creep: 0.05}, note: 'Your brother left it on the hook by the door. It still smells of apples.', own: true},
+  butcher:  {slot: 'gloves', name: "Butcher's Gloves", gives: {dmg: 0.05}, note: 'They never quite dry.', relic: "Anna's Hands"},
+  thin:     {slot: 'gloves', name: 'Thin Gloves', gives: {haste: 0.04}, note: 'You can feel a heartbeat through them.', relic: "The Novice's Regret"},
+  digger:   {slot: 'gloves', name: "Digger's Gloves", gives: {work: 0.15}, note: 'Plated across the palm. Made for stone and lids.', relic: 'Nails on the Inside'},
+  walker:   {slot: 'boots', name: 'Walking Boots', gives: {speed: 0.03}, note: 'Mended so often that nothing is left of the first pair.', relic: 'The Road Out'},
+  felt:     {slot: 'boots', name: 'Felt Soles', gives: {creep: 0.12, quiet: 0.04}, note: 'For walking through a house where somebody sleeps.', relic: 'Nobody Upstairs'},
+  hob:      {slot: 'boots', name: 'Hobnail Boots', gives: {lunge: 0.07}, note: 'They bite when you throw yourself forward.', relic: "The Miller's Waders"},
 };
-const CHARMS = {
-  foot:   {name: "Hare's Foot", perk: 'luck'},
-  wax:    {name: 'Grave Wax', perk: 'ward'},
-  coin:   {name: "Tallyman's Coin", perk: 'greed'},
-  thread: {name: "Widow's Thread", perk: 'quick'},
-  tooth:  {name: 'Milk Tooth', perk: 'leech'},
-  wick:   {name: 'Black Wick', perk: 'light'},
+const RICHER = [1, 1.4, 1.8, 2.4];   // how much more a rarer piece of clothing gives
+export const PERKS = {
+  leech: {leech: 5}, quick: {quick: 0.25}, greed: {silver: 0.25}, marrow: {marrow: 1}, ward: {hp: 20}, luck: {luck: 0.12}, light: {light: 0.15},
+  hush: {quiet: 0.1}, deep: {carry: 10}, spark: {cool: 0.1}, swift: {speed: 0.05},
+};
+const PERK_POOL = {
+  weapon: ['leech', 'quick', 'greed', 'marrow', 'ward', 'spark'], charm: ['leech', 'quick', 'greed', 'ward', 'spark', 'swift'],
+  hood: ['light', 'luck', 'hush', 'spark'], coat: ['ward', 'deep', 'greed', 'hush'], gloves: ['quick', 'marrow', 'leech', 'spark'], boots: ['swift', 'hush', 'deep', 'quick'],
+};
+export const CHARMS = {
+  foot:   {name: "Hare's Foot", perk: 'luck', note: 'It was not lucky for the hare.'},
+  wax:    {name: 'Grave Wax', perk: 'ward', note: 'Rub it where it hurts.'},
+  coin:   {name: "Tallyman's Coin", perk: 'greed', note: 'It knows where the others are.'},
+  thread: {name: "Widow's Thread", perk: 'quick', note: 'It pulls you after the blade.'},
+  tooth:  {name: 'Milk Tooth', perk: 'leech', note: 'It is still warm.'},
+  wick:   {name: 'Black Wick', perk: 'light', note: 'It burns without getting shorter.'},
 };
 const RELIC_NAMES = {knives: 'The Two Sisters', sword: "Constable's Mercy", hatchet: 'Orchard Widower', greataxe: 'The Lot Drawer', greatsword: 'Harvest Home'};
 
 let uid = 1;
 export function makeGear(type, base, rarity) {
-  const r = RARITY[rarity];
+  const r = RARITY[rarity], title = r.label ? r.label + ' ' : '';
   const g = {id: 'g' + Date.now().toString(36) + (uid++), type, base, rarity, perks: []};
-  if (type === 'weapon') {
-    const pool = ['leech', 'quick', 'greed', 'marrow', 'ward'];
-    while (g.perks.length < r.perks) { const p = pick(pool); if (!g.perks.includes(p)) g.perks.push(p); }
-    g.name = rarity === 3 ? RELIC_NAMES[base] : (r.label ? r.label + ' ' : '') + WEAPONS[base].name;
-  } else {
-    g.perks = [CHARMS[base].perk];
-    if (rarity >= 2) { const p = pick(['leech', 'quick', 'greed', 'ward'].filter(x => x !== g.perks[0])); g.perks.push(p); }
-    g.name = (r.label ? r.label + ' ' : '') + CHARMS[base].name;
-  }
+  let extra = r.perks;
+  if (type === 'weapon') g.name = rarity === 3 ? RELIC_NAMES[base] : title + WEAPONS[base].name;
+  else if (type === 'charm') { g.perks = [CHARMS[base].perk]; g.name = title + CHARMS[base].name; extra = rarity >= 2 ? 1 : 0; }
+  else g.name = rarity === 3 ? CLOTHES[base].relic : title + CLOTHES[base].name;
+  const pool = PERK_POOL[type].filter(x => !g.perks.includes(x));
+  for (let i = 0; i < extra; i++) g.perks.push(...pool.splice(irand(0, pool.length - 1), 1));
   return g;
 }
+export const eliasCoat = () => ({id: 'elias-coat', type: 'coat', base: 'elias', rarity: 1, perks: [], name: CLOTHES.elias.name, keep: true, fresh: true});
 // tier 0 easy ... 2 hard; luck shifts toward rarer
 export function rollGear(tier, luck = 0) {
-  const x = Math.random() + luck + tier * 0.17;
+  const x = Math.random() + luck + tier * 0.17, kind = Math.random();
   const rarity = x > 1.27 ? 3 : x > 0.97 ? 2 : x > 0.55 ? 1 : 0;
-  if (Math.random() < 0.3) return makeGear('charm', pick(Object.keys(CHARMS)), Math.max(1, rarity));
+  if (kind < 0.2) return makeGear('charm', pick(Object.keys(CHARMS)), Math.max(1, rarity));
+  if (kind < 0.62) { const base = pick(Object.keys(CLOTHES).filter(k => !CLOTHES[k].own)); return makeGear(CLOTHES[base].slot, base, rarity); }
   const bases = tier === 0 ? ['sword', 'hatchet', 'sword', 'knives', 'greatsword'] : ['sword', 'hatchet', 'greataxe', 'greatsword', 'knives'];
   const base = pick(bases);
   return makeGear('weapon', base, base === 'knives' ? Math.max(1, rarity) : rarity);   // plain knives are already yours
 }
+const tidy = v => v >= 2 ? Math.round(v) : Math.round(v * 100) / 100;
+export function gearGives(g) {
+  const own = CLOTHES[g.base] && g.type !== 'weapon' ? [Object.fromEntries(Object.entries(CLOTHES[g.base].gives).map(([k, v]) => [k, tidy(v * RICHER[g.rarity])]))] : [];
+  return own.concat(g.perks.filter(p => PERKS[p]).map(p => PERKS[p]));
+}
+export const gearNote = g => (g.type === 'weapon' ? WEAPONS : g.type === 'charm' ? CHARMS : CLOTHES)[g.base].note;
 export function gearLines(g) {
   const out = [];
   if (g.type === 'weapon') {
     const w = WEAPONS[g.base], m = RARITY[g.rarity].mul;
     out.push('Damage ' + (w.dmg * m).toFixed(1) + ' · ' + (w.cd < 0.6 ? 'very fast' : w.cd < 0.8 ? 'fast' : w.cd < 1 ? 'steady' : 'slow') + ' · reach ' + w.reach.toFixed(1));
   }
-  for (const p of g.perks) out.push(PERKS[p].text);
+  const sum = {};
+  for (const gives of gearGives(g)) for (const [k, v] of Object.entries(gives)) sum[k] = tidy((sum[k] || 0) + v);
+  for (const [k, v] of Object.entries(sum)) out.push(GIVES[k](v));
   return out;
 }
+const known = g => !!g && RARITY[g.rarity] && Array.isArray(g.perks) && (g.type === 'weapon' ? !!WEAPONS[g.base] : g.type === 'charm' ? !!CHARMS[g.base] : !!CLOTHES[g.base] && CLOTHES[g.base].slot === g.type);
 
 /* ---------- costs ---------- */
 export const MAT_NAMES = {t: 'timber', s: 'stone', b: 'bone', c: 'silver', h: 'heartstone'};
@@ -88,7 +136,7 @@ export const FOLK = {
   },
   stitcher: {
     name: 'Wren the Stitcher', model: 'rogue', hide: [], tint: '#f0dcc8', height: 1.9, work: 'Interact',
-    lines: ['Satchel, boots, lips. I can stitch anything shut.', 'You carry too much. The dead notice the heavy ones.', 'Elias used to bring me apples. I never ate them.'],
+    lines: ['Satchel, boots, lips. I can stitch anything shut.', 'You carry too much. The dead notice the heavy ones.', 'Elias used to bring me apples. I never ate them.', 'That coat of his. I put the buttons on. Bring it back with you in it.'],
     up: {name: 'Loom', does: 'Carry 15 more before you slow, and loot leaps to you from further.', costs: [{t: 8, b: 4}, {t: 18, b: 10}, {t: 28, b: 16, c: 60}]},
   },
   widow: {
@@ -101,6 +149,9 @@ export const FOLK = {
     lines: ['Everything has a weight. I only write it down.', 'Stones, please. I plant them somewhere they are wanted.', 'You owe nothing. Yet. I keep the page open.'],
   },
 };
+
+export const FORGE = [['sword', {t: 6, s: 10}], ['hatchet', {t: 4, s: 14}], ['greataxe', {t: 10, s: 24, h: 1}], ['greatsword', {t: 12, s: 22, h: 1}]];
+export const SEW = [['cowl', {b: 8, c: 12}], ['drover', {b: 12, t: 4, c: 20}], ['thin', {b: 6, c: 15}], ['felt', {b: 6, t: 2, c: 12}]];
 
 /* ---------- things to build ---------- */
 // fp: footprint half-width / half-depth for blocking; solid false = can be walked over
@@ -187,7 +238,8 @@ export const START_LAYOUT = [
 export function freshSave() {
   return {
     v: 2, mats: {t: 0, s: 0, b: 0}, silver: 0, hearts: 0, burned: 0, tonics: 0,
-    gear: [], weapon: null, charm: null,
+    gear: [eliasCoat()], weapon: null, charm: null, worn: {hood: null, coat: null, gloves: null, boots: null}, kit: 1,
+    xp: 0, skills: {}, slots: [null, null],
     up: {smith: 0, setter: 0, stitcher: 0, widow: 0},
     layout: START_LAYOUT.map(([t, x, z, r]) => ({t, x, z, r})),
     roof: 'rust', found: {orchard: [], chapel: [], mill: []}, unlocked: {orchard: true, chapel: false, mill: false},
@@ -199,7 +251,11 @@ const KEY = 'co-save2';
 export function adopt(s) {
   if (!s || s.v !== 2) return false;
   const base = freshSave();
-  G.save = {...base, ...s, mats: {...base.mats, ...s.mats}, up: {...base.up, ...s.up}, found: {...base.found, ...s.found}, unlocked: {...base.unlocked, ...s.unlocked}, talked: {...s.talked}};
+  G.save = {...base, ...s, mats: {...base.mats, ...s.mats}, up: {...base.up, ...s.up}, found: {...base.found, ...s.found}, unlocked: {...base.unlocked, ...s.unlocked}, talked: {...s.talked}, worn: {...base.worn, ...s.worn}};
+  G.save.gear = (s.gear || []).filter(known);
+  if (!s.kit) { G.save.gear.unshift(eliasCoat()); G.save.kit = 1; }   // from before clothes could be worn
+  if (s.xp === undefined) G.save.xp = pastDeeds(G.save);
+  mendSkills(G.save);
   G.save.layout = (s.layout || base.layout).filter(i => BUILD_BY_ID[i.t]);
   for (const need of START_LAYOUT) if (need[0].startsWith('f_') && !G.save.layout.some(i => i.t === need[0])) G.save.layout.push({t: need[0], x: need[1], z: need[2], r: need[3]});
   return true;
@@ -232,7 +288,29 @@ export function pay(cost, sign = -1) {
     if (k === 'c') s.silver += sign * v; else if (k === 'h') s.hearts += sign * v; else s.mats[k] += sign * v;
   }
 }
-export function addGear(g) { G.save.gear.push(g); if (G.save.gear.length > 40) G.save.gear.splice(G.save.gear.findIndex(x => x.id !== G.save.weapon && x.id !== G.save.charm), 1); }
+export const gearById = id => G.save.gear.find(g => g.id === id) || null;
+const lying = slot => slot === 'weapon' || slot === 'charm' ? G.save : G.save.worn;   // where the save keeps what is worn in a slot
+export const setWorn = (slot, g) => { lying(slot)[slot] = g ? g.id : null; };
+export const wornGear = () => Object.fromEntries(SLOTS.map(({id}) => { const g = gearById(lying(id)[id]); return [id, g && g.type === id ? g : null]; }));
+export const isWorn = g => lying(g.type)[g.type] === g.id;
+export const spareGear = () => G.save.gear.filter(g => !isWorn(g) && !g.keep);
+export const STASH = 60;
+export function trimStash() {   // over the limit the poorest spare pieces are sold: returns the silver
+  let silver = 0;
+  while (G.save.gear.length > STASH) {
+    const spare = spareGear().sort((a, b) => a.rarity - b.rarity)[0];
+    if (!spare) break;
+    silver += sellGear(spare);
+  }
+  return silver;
+}
+export function addGear(g) { G.save.gear.push(g); return trimStash(); }
+export function sellGear(g) {
+  const silver = RARITY[g.rarity].silver;
+  G.save.gear.splice(G.save.gear.indexOf(g), 1);
+  G.save.silver += silver;
+  return silver;
+}
 
 export function villagePerks() {
   const p = {lanterns: 0, shrine: 0, garden: 0, tavern: 0};
@@ -240,30 +318,40 @@ export function villagePerks() {
   p.lanterns = Math.min(3, p.lanterns); p.shrine = Math.min(1, p.shrine); p.garden = Math.min(2, p.garden); p.tavern = Math.min(1, p.tavern);
   return p;
 }
-// what the hero can do right now, from a list of carried gear plus the village
-export function stats(weapon, charm) {
-  const s = G.save, v = villagePerks();
+// what the carver can do right now: what is worn, what is learned, and what the village gives
+export function stats(worn) {
+  const s = G.save, v = villagePerks(), weapon = worn.weapon;
   const w = weapon ? WEAPONS[weapon.base] : WEAPONS.knives;
-  const mul = weapon ? RARITY[weapon.rarity].mul : 1;
-  const perks = [...(weapon ? weapon.perks : []), ...(charm ? charm.perks : [])];
-  const has = p => perks.filter(x => x === p).length;
+  const list = SLOTS.flatMap(({id}) => worn[id] ? gearGives(worn[id]) : []).concat(learnedGives());
+  const has = (key, cap = Infinity) => Math.min(cap, list.reduce((n, g) => n + (g[key] || 0), 0));
+  const pace = 1 - has('haste', 0.4);
   return {
-    w,
-    dmg: w.dmg * mul * (1 + 0.2 * s.up.smith),
+    w, pace,
+    dmg: w.dmg * (weapon ? RARITY[weapon.rarity].mul : 1) * (1 + 0.2 * s.up.smith) * (1 + has('dmg')),
+    cd: w.cd * pace,
     reach: w.reach + 0.12 * s.up.smith,
-    maxHp: 100 + 25 * s.up.setter + 4 * s.burned + 20 * has('ward'),
+    maxHp: Math.round(100 + 25 * s.up.setter + 4 * s.burned + has('hp')),
     regen: 1.2 + 1.6 * s.up.setter,
-    charges: 2,
-    recharge: 3 * (has('quick') ? 0.75 : 1),
-    capacity: 30 + 15 * s.up.stitcher,
+    charges: 2 + has('charges'),
+    recharge: 3 * (1 - has('quick', 0.5)),
+    lunge: 1 + has('lunge'),
+    speed: 1 + has('speed', 0.25),
+    creep: 1 + has('creep', 0.8),
+    quiet: has('quiet', 0.5),
+    work: 1 - has('work', 0.5),
+    cool: 1 - has('cool', 0.4),
+    capacity: 30 + 15 * s.up.stitcher + has('carry'),
     grab: 2.0 + 0.45 * s.up.stitcher,
-    light: 14 * (1 + 0.07 * s.up.widow + 0.09 * v.lanterns + 0.15 * has('light')),
-    luck: 0.1 * v.shrine + 0.12 * has('luck'),
-    silver: 1 + 0.1 * v.tavern + 0.25 * has('greed'),
+    light: 14 * (1 + 0.07 * s.up.widow + 0.09 * v.lanterns + has('light')),
+    luck: 0.1 * v.shrine + has('luck'),
+    silver: 1 + 0.1 * v.tavern + has('silver'),
     tonics: 1 + v.garden,
-    leech: 5 * has('leech'),
+    tonic: 1 + has('tonic'),
+    leech: has('leech'),
     marrow: has('marrow'),
+    ambush: 2 + has('ambush'),
+    expose: 1 + has('expose'),
+    stubborn: has('stubborn') > 0,
   };
 }
-export const gearById = id => G.save.gear.find(g => g.id === id) || null;
 export const irandom = irand, random = rand;
