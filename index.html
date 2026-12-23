@@ -47,7 +47,8 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:5px;max-width:270px}
 .chip{display:flex;align-items:center;gap:4px;background:rgba(18,14,14,.78);border:1px solid var(--line);border-radius:14px;padding:1px 8px;font-size:14px;font-variant-numeric:tabular-nums;line-height:1.3}
 .chip b{font-weight:400}
-.mute{pointer-events:auto;font-size:14px;padding:4px 10px;min-height:34px;background:rgba(18,14,14,.78)}
+.menu{position:relative;pointer-events:auto;font-size:16px;padding:5px 14px;min-height:40px;background:rgba(18,14,14,.78)}
+.menu::after{content:'';position:absolute;inset:-6px -10px -10px -14px}   /* easier to hit than it looks */
 #rtop{position:fixed;top:var(--top);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
 .vitals{width:150px;display:flex;flex-direction:column;gap:5px}
 .bar{position:relative;height:13px;background:#2b2321;border:1px solid var(--edge);border-radius:3px;overflow:hidden}
@@ -68,6 +69,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #mapbtn{pointer-events:auto;padding:0;border:1px solid var(--edge);border-radius:6px;background:none;min-height:0;line-height:0}
 #map{width:112px;height:126px;border-radius:5px}
 #boss{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top) + 180px);width:min(250px,66vw);text-align:center;font-size:18px;text-shadow:0 1px 3px #000;pointer-events:none}
+@media (max-height:700px){.sheet.tall #pquote{display:none}}
 @media (max-height:640px){#boss{top:calc(var(--top) + 140px)}#banner{top:36%!important}}
 @media (max-height:500px){
   #boss{top:var(--top)}
@@ -85,7 +87,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
   .sheet.tall h1{font-size:21px}
   .sheet.tall .quote#pquote{display:none}
   .sheet.tall nav.tabs{flex:1;padding:6px 0}
-  .sheet.tall #pdetail{border-top:none;border-left:1px solid var(--line);overflow-y:auto}
+  .sheet.tall #pdetail{border-top:none;border-left:1px solid var(--line);max-height:none!important}
   #bonus{display:none}
 }
 #mapbtn.big{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3}
@@ -115,6 +117,16 @@ body.village #bag{bottom:calc(var(--bot) + 72px)}
 #tonic{position:fixed;left:16px;bottom:var(--bot);width:70px;height:70px;border-radius:50%;background:#1e2a1f;border-color:#4f7a52;padding:0;font-size:15px;line-height:1.1;touch-action:none}
 #tonic b{display:block;font-weight:400;font-size:22px;color:#9fe0a5}
 #buildbtn{position:fixed;left:16px;bottom:var(--bot);min-height:58px;border-radius:30px;padding:0 24px;font-size:21px;background:#241d1b}
+/* everything the fighting hand needs, under the other thumb */
+body.left #lunge,body.left #act{left:16px;right:auto}
+body.left #art0{left:118px;right:auto}
+body.left #art1{left:87px;right:auto}
+body.left #bag,body.left #tonic,body.left #buildbtn{left:auto;right:16px}
+@media (max-height:500px){
+  body.left #hint{left:206px!important;right:104px!important}
+  body.left.two #act{left:198px!important;right:auto!important}
+  body.left.two #hint{left:340px!important}
+}
 #hint{position:fixed;left:16px;right:16px;bottom:calc(var(--bot) + 178px);text-align:center;font-size:17px;line-height:1.3;pointer-events:none;text-shadow:0 1px 4px #000,0 0 10px #000;transition:opacity .4s}
 body.two #hint{bottom:calc(var(--bot) + 232px)}
 #banner{position:fixed;left:14px;right:14px;top:27%;text-align:center;pointer-events:none;opacity:0;transition:opacity .45s}
@@ -124,7 +136,7 @@ body.two #hint{bottom:calc(var(--bot) + 232px)}
 #banner p{font-size:17px;color:#ffd48d;text-shadow:0 1px 4px #000,0 0 8px #000}
 
 /* ---- panels ---- */
-.veil{position:fixed;inset:0;background:rgba(10,7,7,.55);display:flex;flex-direction:column;justify-content:flex-end;z-index:5}
+.veil{position:fixed;inset:0;background:rgba(10,7,7,.55);display:flex;flex-direction:column;justify-content:flex-end;z-index:7}
 .sheet{background:var(--ink);border-top:1px solid var(--edge);border-radius:14px 14px 0 0;max-height:80%;display:flex;flex-direction:column;width:100%;max-width:520px;margin:0 auto}
 .sheet header{padding:14px 18px 8px}
 .sheet h1{font:400 28px/1.1 var(--display)}
@@ -148,6 +160,26 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 .row .named .icon{width:30px;height:30px;flex:none}
 .wide{width:100%;margin:12px 0 6px;font-size:16px}
 
+/* menu */
+.sheet.plain nav.tabs{display:none}
+.sheet.plain header{padding-bottom:12px}
+.choices{display:grid;gap:9px}
+.choice{display:flex;justify-content:space-between;align-items:center;gap:14px;width:100%;min-height:52px;padding:8px 14px;font-size:20px;text-align:left}
+.choice span{flex:none}
+.choice small{font:400 15px/1.15 var(--body);color:var(--ash);text-align:right}
+.choice.done small{color:#a9dd92}
+.choice.grave{color:#ff9a80;border-color:#7a3b30}
+.row .side.pair{flex-direction:row;min-width:0}
+.side.pair .pick{min-width:58px;min-height:42px}
+.told{font-size:16.5px;line-height:1.32;padding-bottom:3px}
+.sheet.plain h3:first-child{padding-top:0}
+@media (max-height:500px){
+  .sheet.plain{max-height:96%;max-width:640px}
+  .choices{grid-template-columns:1fr 1fr}
+}
+.under{display:flex;gap:8px}
+.under button{flex:1}
+
 /* satchel */
 .sheet.tall{height:88%;max-height:88%}
 .sheet.tall header{padding-bottom:0}
@@ -156,7 +188,11 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 .sheet nav.tabs button{position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:4px;padding:5px 4px;min-height:42px;font-size:15px}
 .sheet nav.tabs .icon{width:20px;height:20px}
 .sheet nav.tabs .badge:not(.new){right:-5px;top:-9px;min-width:20px;height:20px;font-size:14px;line-height:19px}
-.slots{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding-bottom:19px}
+.you{display:grid;grid-template-columns:minmax(98px,34%) minmax(0,1fr);gap:0 12px;align-items:start}
+.glass{position:sticky;top:0;height:270px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+#mirror{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+.glass small{position:absolute;left:0;right:0;bottom:5px;text-align:center;font-style:italic;font-size:14px;color:#ffd48d;text-shadow:0 1px 3px #000;pointer-events:none}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:21px 9px;padding-bottom:20px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:7px;padding:4px 0 10px}
 .cell{position:relative;min-height:0;aspect-ratio:1;padding:4px;border:1px solid var(--line);border-bottom:3px solid var(--c,var(--line));border-radius:7px;touch-action:manipulation}
 .cell .icon,.cell svg{width:100%;height:100%}
@@ -164,9 +200,9 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 .cell small{position:absolute;left:-4px;right:-4px;top:calc(100% + 3px);font:400 13px/1 var(--body);color:var(--ash)}
 .cell .dot{position:absolute;right:4px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--amber)}
 .cell em{position:absolute;right:3px;bottom:1px;font:400 14px/1 var(--body);color:#9fe08a;text-shadow:0 1px 2px #000,0 0 4px #000}
-.sums{display:grid;grid-template-columns:repeat(4,1fr);margin-top:8px;border:1px solid var(--line);border-radius:7px;text-align:center;font-size:13px;line-height:1.1;color:var(--ash);padding:5px 0}
+.sums{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:7px;text-align:center;font-size:13px;line-height:1.1;color:var(--ash);padding:5px 0}
 .sums b{display:block;font:400 18px/1.15 var(--display);color:var(--bone);font-variant-numeric:tabular-nums}
-#pdetail{padding:9px 18px 1px;border-top:1px solid var(--line)}
+#pdetail{padding:9px 18px 1px;border-top:1px solid var(--line);max-height:40%;overflow-y:auto}
 #pdetail:empty{display:none}
 #pdetail .chips{max-width:none;padding-top:7px;align-items:center}
 #pdetail .was{font-size:15px;color:var(--ash);margin-right:3px}
@@ -263,7 +299,7 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 <div id="fx"></div>
 <div id="stick" hidden><i></i></div>
 
-<div id="vtop" hidden><div class="chips" id="stock"></div><button class="mute">Mute</button></div>
+<div id="vtop" hidden><div class="chips" id="stock"></div><button class="menu" id="vmenu">Menu</button></div>
 <div id="rtop" hidden>
   <div class="vitals">
     <div class="bar" role="img" aria-label="Health"><i id="hpfill"></i><i id="wardfill"></i></div>
@@ -275,7 +311,7 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
   </div>
   <div class="right">
     <button id="mapbtn" aria-label="Map"><canvas id="map" width="340" height="382"></canvas></button>
-    <button class="mute">Mute</button>
+    <button class="menu" id="rmenu">Pause</button>
   </div>
 </div>
 <div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
@@ -314,7 +350,7 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
       <li>Open your <b>satchel</b> to choose what you wear and what you learn.</li>
     </ul>
     <button class="go" id="enter" disabled>Raising the dead</button>
-    <button class="quiet" id="fresh" hidden>Start over</button>
+    <div class="under"><button class="quiet" id="options" hidden>Options</button><button class="quiet" id="fresh" hidden>Start over</button></div>
   </div>
 </div>
 

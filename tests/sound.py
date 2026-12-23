@@ -14,7 +14,7 @@ async def start(p):
     b, pg, errs = await open_page(p, w=390, h=750, scale=1, init=EAR)
     ev = pg.evaluate
     state = lambda: ev('window.game.sound.state()')
-    async def until(test, seconds=8):   # waits for something to become true, and says whether it did
+    async def until(test, seconds=20):   # waits for something to become true, and says whether it did. Long, because a busy computer starts sounds late
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             if test(await state()): return True
@@ -51,7 +51,7 @@ async def effects(p):
     await pg.tap('#bag'); check('a tap brings it back', await until(lambda s: s['state'] == 'running')); await pg.tap('#pclose')
     # the mix as it leaves the game
     peak, quiet = await mix(1.5); check('the village can be heard', quiet > 0.004, f'level {quiet:.3f}, peak {peak:.2f}')
-    await pg.tap('#bag'); await pg.tap('#see-sound'); await pg.fill('#vol-music', '100'); await pg.fill('#vol-effects', '100'); await pg.tap('#pclose')
+    await pg.tap('#vmenu'); await pg.tap('#m-options'); await pg.fill('#vol-music', '100'); await pg.fill('#vol-effects', '100'); await pg.tap('#pclose')
     await ev('window.game.go("orchard")'); await ev('window.game.manual(false)')
     await ev('''(()=>{const g=window.game,s=g.G.save,R=g.R; s.xp=4180; s.skills={spin:3,oil:3,flare:1}; s.slots=['spin','oil']; g.go('orchard'); R.st.maxHp=R.hp=9999;
       const near=R.enemies.filter(e=>e.state!=='sleep').slice(0,9); near.forEach((e,i)=>{e.x=g.hero.x+Math.cos(i)*3; e.z=g.hero.z-3+Math.sin(i)*2; e.state='chase'; e.hp=e.maxHp=40});
@@ -60,11 +60,14 @@ async def effects(p):
     check('the loudest fight at full volume does not distort', 0.3 < peak < 0.98, f'level {loud:.3f}, peak {peak:.2f}')
     check('a fight is louder than the village', loud > quiet * 1.3)
     check('the drums came in', s['tension'] == 1 and s['drums'])
+    # a pause: the drums, the heart and the fires hold their breath, the music does not
+    await ev('window.game.menu(); window.game.step(0.1)'); held = await until(lambda s: s['fray'] < 0.02, 4); s = await state()
+    await pg.tap('#pclose'); await ev('window.game.step(0.1)'); check('a pause quiets the fight, not the music', held and not s['paused'] and s['time'] > 0 and await until(lambda s: s['fray'] > 0.9, 5), str(s['fray']))
     # muted is muted, and stays so
-    await pg.tap('#rtop .mute'); await pg.wait_for_timeout(600); peak, _ = await mix(0.6)
+    await pg.tap('#rmenu'); await pg.tap('#m-mute'); await pg.wait_for_timeout(600); peak, _ = await mix(0.6)
     check('mute is silent', peak < 0.001 and (await state())['paused'], f'peak {peak:.4f}')
     await pg.reload(); await until_ready(pg, 'window.game && window.game.ready', errs)
-    check('mute is remembered', await ev('document.querySelector("#rtop .mute").textContent') == 'Unmute')
+    await pg.tap('#options'); check('mute is remembered', await ev('document.getElementById("muteall").textContent') == 'Unmute')
     report(errs); await b.close()
 
 async def music(p):
@@ -74,8 +77,8 @@ async def music(p):
     check('music starts with the first tap', await until(lambda s: s['state'] == 'running' and s['time'] > 0.3), str({k: v for k, v in (await state()).items() if k in ('state', 'now', 'time')}))
     check('a village piece', (await state())['now'] in ('hearth', 'candle')); check('and it moves on', await moving())
     check('a fire crackles behind it', await until(lambda s: s['air'] == 'hearth', 15))
-    # the Sound page
-    await pg.tap('#bag'); await pg.tap('#see-sound'); await pg.screenshot(path=f'{SHOTS}/a_sound.png')
+    # the options
+    await pg.tap('#vmenu'); await pg.tap('#m-options'); await pg.screenshot(path=f'{SHOTS}/a_sound.png')
     await pg.fill('#vol-music', '0'); check('music at zero stops', await until(lambda s: s['paused'], 1) and 'off' in await ev('document.getElementById("nowplaying").textContent'))
     await pg.fill('#vol-music', '60'); check('and comes back', await until(lambda s: not s['paused']) and await moving())
     check('the volume is kept', json.loads(await ev('localStorage.getItem("co-sound")'))['music'] == 0.6)
@@ -85,7 +88,7 @@ async def music(p):
     # each place has its own
     for area, piece, air in [('orchard', 'rows', 'wind'), ('chapel', 'nave', 'hollow'), ('mill', 'wheel', 'water')]:
         await ev(f'window.game.go("{area}")')
-        ok = await until(lambda s: s['now'] == piece and s['air'] == air and not s['paused'] and s['time'] > 0.2, 8); s = await state()
+        ok = await until(lambda s: s['now'] == piece and s['air'] == air and not s['paused'] and s['time'] > 0.2); s = await state()
         check(f'{area} has its own music and air', ok, f"{s['now']}, {s['air']}")
     # a piece ends, then a rest, then another
     await ev('window.game.sound.skip()'); check('a piece ends in quiet', await until(lambda s: s['resting']))

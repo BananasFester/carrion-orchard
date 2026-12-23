@@ -24,7 +24,7 @@ Only use `--lan` on a network you trust. An internet connection is needed for th
 
 On a free GitHub account the repo has to be public for Pages. A private repo needs a paid plan, and the game page itself is public either way.
 
-Progress is saved in the browser, per address. A new address starts a new village. On an iPhone (iOS 26 or later) the home screen copy opens as its own app, so it starts a new village too. To keep playing your Safari save, turn off **Open as Web App** when you add it.
+On an iPhone (iOS 26 or later) the home screen copy opens as its own app with its own save, so it starts a new village. To keep playing your Safari save, turn off **Open as Web App** when you add it, or carry the save across as described under [Saving](#saving).
 
 ## Controls
 
@@ -36,10 +36,19 @@ Progress is saved in the browser, per address. A new address starts a new villag
 | Drink a tonic | Tonic button | Q |
 | Use an ability | The two round buttons beside Lunge, once you have learned one | 1 and 2 |
 | Open the satchel | Satchel button | I |
+| Pause, save, options | Menu, or Pause in a raid | Esc or P |
 
 Your blade swings on its own when something is in reach.
 
-The satchel holds what you wear, what you have learned, the notes you have found, and the music and effects volume.
+The satchel holds what you wear, what you have learned and the notes you have found. What you wear shows on the carver.
+
+Options has the music and effects volume, screen shake, a softer picture for slow phones, a left-handed layout, full screen where the browser allows it, and copies of your save.
+
+## Saving
+
+The game saves by itself, and whenever you tap Save. You can leave in the middle of a raid: it waits, and the title takes you back to where you stood. A raid also pauses by itself when you switch away.
+
+The save lives in the browser, per address. Another phone, another browser or another address starts a new village. To carry yours over, use **Menu > Options > Make a copy**, open the file on the other side, and choose **Use a copy** there. It is worth keeping one: clearing the browser's website data erases the village.
 
 ## Layout
 
@@ -49,7 +58,10 @@ The satchel holds what you wear, what you have learned, the notes you have found
 | `game.js` | Screens, panels, input, main loop |
 | `core.js` | Renderer, camera, loading, characters, effects |
 | `ui.js` | Panels and cards |
-| `satchel.js` | The satchel: gear, skills, journal, sound |
+| `menu.js` | The menu: pause, save, options, how to play, copies of the save |
+| `satchel.js` | The satchel: gear, skills, journal |
+| `mirror.js` | The turning figure in the satchel |
+| `prefs.js` | Options that belong to the phone, not to the save |
 | `items.js` | Weapons, clothes, charms, villagers, buildings, notes, saving |
 | `skills.js` | Experience, levels and the skills |
 | `abilities.js` | What the six abilities do in a raid |
@@ -60,7 +72,9 @@ The satchel holds what you wear, what you have learned, the notes you have found
 | `raid.js` | Building a raid, combat, looting, the raid map |
 | `dead.js` | Everything that walks out there: what it does, how it strikes, how it is warned of |
 | `night.js` | What kind of night it is, and how the place wakes up around you |
+| `kept.js` | A raid that is left half way: into the save, and out of it again |
 | `hero.js` | The player character |
+| `wardrobe.js` | How clothes, charms and weapons look on it |
 | `m/` | Models and textures |
 | `audio/` | Finished music, loops and effects |
 | `icons/` | Home screen icon. `icon.svg` is the original, the PNGs are exports of it |
@@ -79,8 +93,10 @@ python -m playwright install chromium
 python tests/flows.py                      # the whole loop once
 python tests/nights.py                     # no two raids alike, every blow can be seen coming, the hunt
 python tests/touch.py                      # real touch events
-python tests/saves.py                      # old and missing saves
-python tests/gear.py                       # finding, wearing and selling gear
+python tests/menu.py                       # pausing, saving, every option, copies of the save
+python tests/kept.py                       # raids left at any moment are gone back to as they were
+python tests/saves.py                      # old, damaged and missing saves
+python tests/gear.py                       # finding, wearing and selling gear, and how it looks on you
 python tests/skills.py                     # levels, and what each ability does
 python tests/sound.py                      # every sound loads, plays and stays below clipping
 python tests/balance.py none orchard 0.6 5 # a bot walks whole raids: gear, area, skill, how many

@@ -1,13 +1,17 @@
 // Screens, buttons, touch, and the main loop.
-import {THREE, $, renderer, scene, camera, loadAssets, resize, updateFx, clearFx, say, aim, setRoof, toScreen, hemi, moon, clamp} from './core.js';
-import {G, persist, loadSave, resetSave, wornGear, spareGear, sellGear, setWorn, canPay, FOLK, FORGE, SEW, BUILD, CATS, CLOTHES, WEAPONS, RARITY, NOTES, MAT_NAMES, MAT_COLOR, makeGear, gearLines, gearNote, addGear, stats} from './items.js';
+import {THREE, $, renderer, scene, camera, loadAssets, resize, sharpen, updateFx, clearFx, say, aim, setRoof, toScreen, hemi, moon, clamp} from './core.js';
+import {G, persist, write, loadSave, newerSave, resetSave, ROOFS, wornGear, spareGear, sellGear, setWorn, canPay, FOLK, FORGE, SEW, BUILD, CATS, CLOTHES, WEAPONS, RARITY, NOTES, MAT_NAMES, MAT_COLOR, makeGear, gearLines, gearNote, addGear, stats} from './items.js';
 import {SKILLS, levelOf, progress, points, rank} from './skills.js';
-import {sfx, ear, sound, setMuted, soundscape, soundState, skipToEnd, endRest, nextPiece} from './audio.js';
-import {hero, equip} from './hero.js';
+import {sfx, ear, soundscape, holdBreath, soundState, skipToEnd, endRest, nextPiece} from './audio.js';
+import {prefs} from './prefs.js';
+import {hero, dress} from './hero.js';
 import {AREAS, AREA_ORDER} from './areas.js';
 import {icon} from './icons.js';
 import {el, word, costLine, chips, button, row, spend, heard, openPanel, redraw, closePanel, panelOpen, closeButton, queueCard, nextCard, dropCards, noteCard} from './ui.js';
 import {openSatchel, freshGear, PLACES} from './satchel.js';
+import {menu, openMenu} from './menu.js';
+import {bringHome} from './kept.js';
+import {drawMirror} from './mirror.js';
 import * as Arts from './abilities.js';
 import * as V from './village.js';
 import * as Raid from './raid.js';
@@ -18,7 +22,7 @@ const R = Raid.R;
 let mode = 'loading';
 const stick = {x: 0, y: 0};
 const ZERO = {x: 0, y: 0};
-let cat = 'Homes', hudKey = '', actKey = '', mapClock = 0, hintUntil = 0;
+let cat = 'Homes', hudKey = '', actKey = '', mapClock = 0, hintUntil = 0, saveClock = 0;
 
 /* ---------- screens ---------- */
 function syncUI() {
@@ -33,7 +37,7 @@ function syncUI() {
   $('buildhead').hidden = !building;
   document.body.classList.toggle('village', vill);
   if (!raid) $('boss').hidden = true;
-  $('banner').hidden = mode === 'result';
+  $('banner').hidden = mode === 'result' || mode === 'title';
   $('fx').style.visibility = mode === 'result' ? 'hidden' : '';
   $('title').hidden = !(mode === 'title' || mode === 'loading');
   $('result').hidden = mode !== 'result';
@@ -121,14 +125,14 @@ function openFolk(id) {
       p.body.append(el('h3', {textContent: 'Forge a weapon'}));
       for (const [base, cost] of FORGE) {
         const w = WEAPONS[base];
-        p.body.append(row(w.name, '', w.note, costLine(cost), [button('Forge', 'forge-' + base, canPay(cost), spend(cost, () => { const g = makeGear('weapon', base, 0); setWorn('weapon', g); addGear(g); equip(g); }, 'anvil'))]));
+        p.body.append(row(w.name, '', w.note, costLine(cost), [button('Forge', 'forge-' + base, canPay(cost), spend(cost, () => { const g = makeGear('weapon', base, 0); setWorn('weapon', g); addGear(g); dress(wornGear()); }, 'anvil'))]));
       }
     }
     if (id === 'stitcher') {
       p.body.append(el('h3', {textContent: 'Have something sewn'}));
       for (const [base, cost] of SEW) {
         const c = CLOTHES[base], plain = {type: c.slot, base, rarity: 0, perks: []};
-        p.body.append(row(c.name, '', gearLines(plain).join(' · '), costLine(cost), [button('Sew', 'sew-' + base, canPay(cost), spend(cost, () => { const g = makeGear(c.slot, base, 0); if (!wornGear()[c.slot]) setWorn(c.slot, g); else g.fresh = true; addGear(g); }, 'equip'))]));
+        p.body.append(row(c.name, '', gearLines(plain).join(' · '), costLine(cost), [button('Sew', 'sew-' + base, canPay(cost), spend(cost, () => { const g = makeGear(c.slot, base, 0); if (!wornGear()[c.slot]) setWorn(c.slot, g); else g.fresh = true; addGear(g); dress(wornGear()); }, 'equip'))]));
       }
     }
     if (id === 'setter') {
@@ -181,6 +185,7 @@ function openGate() {
 /* ---------- going and coming ---------- */
 function toVillage(spawn) {
   Raid.stopRaid();
+  G.save.raid = null;
   $('hint').hidden = true; waiting = null;
   clearFx(); clearBanners(); dropCards(); closePanel();
   V.enterVillage(spawn);
@@ -201,12 +206,59 @@ function startRaid(id, force) {
   banner(AREAS[id].name, G.save.raids ? R.night.omen.name + '. ' + R.night.omen.text : 'Take what you can. The lantern behind you is the way home.');
   if (G.save.raids === 0) hint('Push gently to creep. The sleeping dead will not hear you, and a first cut on one hits twice as hard.', 9);
 }
+// the raid that was left half way. If it cannot be laid out as it was, you are brought home with what you carried
+const PLACE = id => AREAS[id].name.replace(/^The /, 'the ');
+function goBack() {
+  const k = G.save.raid;
+  V.leaveVillage();
+  clearFx(); clearBanners(); $('hint').hidden = true; waiting = null;
+  try {
+    k.tries = (k.tries || 0) + 1;
+    write();   // if this should bring the whole game down, the third time it is not tried again
+    if (k.tries > 2) throw new Error('It does not open');
+    Raid.startRaid(k.id, undefined, k);
+  } catch (e) {
+    console.warn('This raid could not be laid out again.', e);
+    toVillage('gate');
+    bringHome(k);
+    persist();
+    noteCard('The way back is gone', 'The place has changed since you were there. You found another way out, and you still have what you carried.');
+    return;
+  }
+  mode = 'raid';
+  syncUI();
+  banner(AREAS[k.id].name, 'Just as you left it.');
+}
+let known = false;
+function title() {
+  Raid.stopRaid();
+  clearFx(); clearBanners(); dropCards(); closePanel(); $('hint').hidden = true; waiting = null;
+  setRoof(G.save.roof);
+  V.enterVillage('title');
+  soundscape('village');
+  mode = 'title'; known = true;
+  syncUI(); nameDoors();
+  aim(0.5, hero.z + 4.5, 1, 1.2, true);
+}
+function nameDoors() {
+  const k = G.save.raid;
+  $('enter').textContent = k && AREAS[k.id] ? 'Go back to ' + PLACE(k.id) : known ? 'Return to the village' : 'Enter the village';
+  $('fresh').hidden = !known;
+}
+const toTitle = () => { persist(); title(); };   // a raid that is under way stays in the save
+menu.leave = menu.swapped = toTitle;
+function pause() {
+  if (paused() || (mode !== 'village' && mode !== 'raid') || (mode === 'raid' && R.over)) return;
+  $('hint').hidden = true; waiting = null;
+  openMenu();
+  return true;
+}
 function showResult(r) {
   mode = 'result';
   syncUI();
   clearBanners(); dropCards(); closePanel();
-  $('rTitle').textContent = r.home ? 'You made it home' : 'You fell';
-  $('rSub').textContent = r.home ? 'From ' + r.area.replace(/^The /, 'the ') + '.' : 'The dead keep what you carried. What you learned stays with you.';
+  $('rTitle').textContent = r.home ? 'You made it home' : r.gaveUp ? 'You turned back' : 'You fell';
+  $('rSub').textContent = r.home ? 'From ' + PLACE(r.id) + '.' : (r.gaveUp ? 'You ran, and dropped what you carried.' : 'The dead keep what you carried.') + ' What you learned stays with you.';
   const ul = $('rList');
   ul.textContent = '';
   const got = ['t', 's', 'b', 'c', 'h'].filter(k => r[k]).map(k => r[k] + ' ' + word(k, r[k]));
@@ -288,8 +340,7 @@ function renderTray() {
     tray.append(tabs, el('p', {class: 'bonus', id: 'bonus', textContent: bonuses[0] || ''}), items,
       el('div', {class: 'trayfoot'},
         button('Roof color', 'broof', true, () => {
-          const all = ['rust', 'slate', 'moss', 'ash'];
-          G.save.roof = all[(all.indexOf(G.save.roof) + 1) % all.length];
+          G.save.roof = ROOFS[(ROOFS.indexOf(G.save.roof) + 1) % ROOFS.length];
           setRoof(G.save.roof); V.refreshRoofs(); persist();
         }),
         button('Done', 'bdone', true, () => { V.stopBuild(); syncUI(); })));
@@ -495,9 +546,9 @@ $('mapbtn').addEventListener('click', () => $('mapbtn').classList.toggle('big'))
 $('bag').prepend(icon('satchel'));
 $('bag').addEventListener('click', () => openBag(points() ? 'skills' : freshGear() ? 'gear' : null));
 $('panel').addEventListener('click', e => { if (e.target === $('panel')) { sfx('tap'); closePanel(); } });   // a tap beside the sheet closes it
-sound.changed = () => { for (const o of document.querySelectorAll('.mute')) o.textContent = sound.muted ? 'Unmute' : 'Mute'; };
-sound.changed();
-for (const b of document.querySelectorAll('.mute')) b.addEventListener('click', () => setMuted(!sound.muted));
+for (const b of document.querySelectorAll('.menu')) b.addEventListener('click', () => { if (pause()) sfx('tap'); });
+$('options').addEventListener('click', () => { if (mode !== 'title') return; sfx('tap'); openMenu('options'); });
+prefs.changed = () => { document.body.classList.toggle('left', prefs.left); sharpen(); resize(); };
 const KEYMAP = {KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0]};
 function keyStick() {
   let x = 0, y = 0;
@@ -506,7 +557,8 @@ function keyStick() {
   stick.x = x / l; stick.y = y / l;
 }
 window.addEventListener('keydown', e => {
-  if (e.code === 'Escape' && panelOpen() && $('card').hidden) { closePanel(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;   // the browser's own
+  if (e.code === 'Escape' || e.code === 'KeyP') { if ($('card').hidden) { if (panelOpen()) closePanel(); else pause(); } return; }
   if ((mode !== 'raid' && mode !== 'village') || paused()) return;
   if (KEYMAP[e.code] && !V.build.on) { e.preventDefault(); keys.add(e.code); keyStick(); }
   if (e.code === 'Space' && mode === 'raid') { e.preventDefault(); Raid.lunge(); }
@@ -517,9 +569,18 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Digit2') castArt(1);
 });
 window.addEventListener('keyup', e => { if (keys.delete(e.code)) keyStick(); });
-window.addEventListener('blur', endTouch);
+// put away in the middle of a raid: it waits, and it is in the save in case the phone throws the page out
+const keep = () => { if ((mode === 'village' || mode === 'raid') && !newerSave()) persist(); };
+window.addEventListener('blur', () => { endTouch(); if (mode === 'raid') pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (mode === 'raid') pause(); keep(); }
+  else if (mode !== 'loading' && newerSave()) { loadSave(); title(); }   // played on in another tab meanwhile
+});
+window.addEventListener('pagehide', keep);
 
 $('enter').addEventListener('click', () => {
+  known = true;
+  if (G.save.raid) { goBack(); return; }
   mode = 'village';
   syncUI();
   if (!G.save.seenHelp) { G.save.seenHelp = true; persist(); hint('This is your village. The main gate at the top leads out to raid. Walk up to anyone to talk.', 9); }
@@ -533,8 +594,8 @@ $('fresh').addEventListener('click', () => {
   resetSave();
   setRoof(G.save.roof);
   V.enterVillage('title');
-  $('fresh').hidden = true;
-  $('enter').textContent = 'Enter the village';
+  known = false;
+  nameDoors();
 });
 $('rNext').addEventListener('click', () => toVillage('gate'));
 
@@ -548,6 +609,8 @@ function tick(dt) {
     const atGate = V.updateVillage(dt, paused() ? ZERO : stick);
     if (atGate && !paused()) openGate();
   } else if ((mode === 'raid' && !paused()) || mode === 'result') Raid.updateRaid(dt, mode === 'raid' ? stick : ZERO);
+  holdBreath(mode === 'raid' && paused());
+  if (mode === 'raid' && !paused() && (saveClock += dt) > 15) { saveClock = 0; persist(); }
   ear.x = hero.x; ear.z = hero.z;
   updateFx(mode === 'raid' && (paused() || R.hitStop > 0) ? 0 : dt);
   updateHud(dt);
@@ -555,15 +618,15 @@ function tick(dt) {
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
-  if (!manual && !document.hidden) { tick(dt); renderer.render(scene, camera); }
+  if (!manual && !document.hidden) { tick(dt); drawMirror(dt); renderer.render(scene, camera); }
   requestAnimationFrame(frame);
 }
 
 async function boot(data) {
-  resize();
+  prefs.changed();
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 250));
-  const known = loadSave(data && data.save);
+  known = loadSave(data && data.save);
   window.game = api;
   camera.position.set(0, 20, 16); camera.lookAt(0, 0, -2);
   renderer.render(scene, camera);
@@ -585,9 +648,9 @@ async function boot(data) {
   mode = 'title';
   syncUI();
   aim(0.5, hero.z + 4.5, 1, 1.2, true);
-  $('enter').textContent = known ? 'Return to the village' : 'Enter the village';
+  nameDoors();
   $('enter').disabled = false;
-  $('fresh').hidden = !known;
+  $('options').hidden = false;
   api.ready = true;
   requestAnimationFrame(frame);
 }
@@ -597,7 +660,7 @@ const api = {
   ready: false, R, V, G,
   manual(v) { manual = v; },
   step(seconds, bot) { const n = Math.round(seconds * 30); for (let i = 0; i < n; i++) { if (bot) bot(api); tick(1 / 30); } },
-  render() { renderer.render(scene, camera); },
+  render(dt = 0) { drawMirror(dt); renderer.render(scene, camera); },
   mode: () => mode,
   stick(x, y) { stick.x = x; stick.y = y; },
   go(id, force) { $('panel').hidden = true; startRaid(id, force); },   // force: {omen, walker, grown, scenes: {door, lane, ...}} asks for one night in particular
@@ -605,7 +668,7 @@ const api = {
   gate: openGate, folk: openFolk, stash: openStash, act: doAction, tray: renderTray,
   lunge: (x, z) => Raid.lunge(x, z),
   drink: () => Raid.drink(),
-  bag: openBag, cast: castArt, stats: () => stats(R.on ? R.worn : wornGear()), makeGear,
+  bag: openBag, menu: pause, title: toTitle, keep: persist, cast: castArt, stats: () => stats(R.on ? R.worn : wornGear()), makeGear,
   sound: {state: soundState, skip: skipToEnd, endRest, next: nextPiece, play: sfx},
   warp(x, z) { hero.x = x; hero.z = z; if (mode === 'raid') aim(x, z - 1.6, 1, 1, true); else aim(x, z - 1.4, 1, 1, true); },
   info: () => renderer.info.render,
@@ -615,5 +678,5 @@ const api = {
 };
 
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({save: G.save}));
+if (hot && hot.snapshot) hot.snapshot(() => { persist(); return {save: G.save}; });
 if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});

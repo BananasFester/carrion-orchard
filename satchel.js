@@ -1,14 +1,15 @@
-// The satchel: what you wear, what you have learned, what you have read, and the sound.
+// The satchel: what you wear, what you have learned and what you have read.
 import {G, SLOTS, RARITY, NOTES, stats, wornGear, setWorn, gearLines, gearNote, persist} from './items.js';
 import {SKILLS, ROOTS, TOP, xpAt, levelOf, progress, points, rank, open, canLearn, learn, putInSlot, unlearnAll, spentIn} from './skills.js';
 import {AREAS, AREA_ORDER} from './areas.js';
 import {R, wear, restat} from './raid.js';
-import {equip} from './hero.js';
+import {dress} from './hero.js';
+import {glass, wearing} from './mirror.js';
 import {icon} from './icons.js';
 import {el, openPanel, redraw, closeButton, noteCard} from './ui.js';
-import {sfx, sound, setVolume, setMuted, nowPlaying, nextPiece} from './audio.js';
+import {sfx} from './audio.js';
 
-const TABS = [['gear', 'Gear', 'satchel'], ['skills', 'Skills', 'root'], ['journal', 'Journal', 'journal'], ['sound', 'Sound', 'sound']];
+const TABS = [['gear', 'Gear', 'satchel'], ['skills', 'Skills', 'root'], ['journal', 'Journal', 'journal']];
 const KNIVES = {id: 'knives', type: 'weapon', base: 'knives', rarity: 0, perks: [], name: 'Carving Knives', always: true};
 export const PLACES = {orchard: 8, chapel: 6, mill: 5};
 let tab = 'gear', slot = '', chosen = null, skill = null, home = false, sure = false;
@@ -24,11 +25,11 @@ export const freshGear = () => (R.on ? R.bag.gear : G.save.gear).some(g => g.fre
 function draw(p) {
   p.sheet.classList.add('tall');
   p.title.textContent = home ? 'Your house' : 'Your satchel';
-  if (home) p.quote.textContent = 'A chest, a cold hearth, and two beds. One is still made.';
+  if (home) p.quote.textContent = 'A cold hearth and two beds. One is still made.';
   const marks = {gear: freshGear() && 'new', skills: points()};
   p.tabs.append(...TABS.map(([id, name, pic]) => el('button', {id: 'see-' + id, ariaPressed: String(tab === id), on: () => { tab = id; sure = false; sfx('tap'); redraw(); p.body.scrollTop = 0; }},
     icon(pic), name, marks[id] ? el('b', {class: 'badge' + (marks[id] === 'new' ? ' new' : ''), textContent: marks[id] === 'new' ? '' : marks[id]}) : null)));
-  ({gear: drawGear, skills: drawSkills, journal: drawJournal, sound: drawSound})[tab](p);
+  ({gear: drawGear, skills: drawSkills, journal: drawJournal})[tab](p);
   p.foot.prepend(closeButton('Close'));
 }
 
@@ -59,25 +60,28 @@ function choose(g) {
 }
 function swap(g) {   // put it on, or take it off
   const off = isOn(g), next = off || g.always ? null : g;
-  if (R.on) wear(g.type, next); else { setWorn(g.type, next); if (g.type === 'weapon') equip(next); persist(); }
+  if (R.on) wear(g.type, next); else { setWorn(g.type, next); dress(wornGear()); persist(); }
   sfx(off ? 'off' : g.type === 'weapon' ? 'blade' : g.type === 'charm' ? 'pluck' : 'equip');
   redraw();
 }
 function drawGear(p) {
   const order = SLOTS.map(s => s.id), list = carried();
   const shown = list.filter(g => !slot || g.type === slot).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || b.rarity - a.rarity || (a.name < b.name ? -1 : 1));
-  const g = list.find(x => x.id === chosen), st = stats(wornNow());
-  p.body.append(el('div', {class: 'slots'}, ...SLOTS.map(s => {
-    const w = inSlot(s.id);
-    return cell(w, {id: 'slot-' + s.id, ariaPressed: String(slot === s.id), ariaLabel: s.name + ': ' + (w ? w.name : 'nothing'),
-      on: () => { slot = slot === s.id ? '' : s.id; choose(slot ? w : null); sfx('tap'); redraw(); }}, el('small', {textContent: s.name}));
-  })));
-  p.body.append(el('div', {class: 'sums'}, ...[[Math.round(st.maxHp), 'health'], [st.dmg.toFixed(2), 'damage'], [secs(st.cd), 'a swing'], [st.capacity, 'to carry']].map(([v, n]) => el('span', {}, el('b', {textContent: v}), n))));
+  const g = list.find(x => x.id === chosen), st = stats(wornNow()), trying = g && !isOn(g);
+  wearing(trying ? {...wornNow(), [g.type]: g.always ? null : g} : wornNow());
+  const things = el('div', {},
+    el('div', {class: 'slots'}, ...SLOTS.map(s => {
+      const w = inSlot(s.id);
+      return cell(w, {id: 'slot-' + s.id, ariaPressed: String(slot === s.id), ariaLabel: s.name + ': ' + (w ? w.name : 'nothing'),
+        on: () => { slot = slot === s.id ? '' : s.id; choose(slot ? w : null); sfx('tap'); redraw(); }}, el('small', {textContent: s.name}));
+    })),
+    el('div', {class: 'sums'}, ...[[Math.round(st.maxHp), 'health'], [st.dmg.toFixed(2), 'damage'], [secs(st.cd), 'a swing'], [st.capacity, 'to carry']].map(([v, n]) => el('span', {}, el('b', {textContent: v}), n))));
+  p.body.append(el('div', {class: 'you'}, el('div', {class: 'glass'}, glass, trying ? el('small', {textContent: 'Trying it on'}) : null), things));
   const named = SLOTS.find(s => s.id === slot);
-  p.body.append(el('h3', {textContent: named ? named.name : R.on ? 'With you' : 'All you own'}));
-  if (!shown.length) p.body.append(el('p', {class: 'empty', textContent: 'Nothing yet. Look in chests and graves, or ask Wren.'}));
-  p.body.append(el('div', {class: 'grid'}, ...shown.map(x => cell(x, {id: 'item-' + x.id, ariaPressed: String(x === g), ariaLabel: x.name + (isOn(x) ? ', worn' : ''), on: () => { choose(x === g ? null : x); sfx('tap'); redraw(); }}, isOn(x) ? el('em', {textContent: '✓'}) : null))));
-  if (!g) { p.detail.append(el('p', {class: 'empty', textContent: 'Tap anything to look at it. Tap a place on your body to see only what goes there.'})); return; }
+  things.append(el('h3', {textContent: named ? named.name : R.on ? 'With you' : 'All you own'}));
+  if (!shown.length) things.append(el('p', {class: 'empty', textContent: 'Nothing yet. Look in chests and graves, or ask Wren.'}));
+  things.append(el('div', {class: 'grid'}, ...shown.map(x => cell(x, {id: 'item-' + x.id, ariaPressed: String(x === g), ariaLabel: x.name + (isOn(x) ? ', worn' : ''), on: () => { choose(x === g ? null : x); sfx('tap'); redraw(); }}, isOn(x) ? el('em', {textContent: '✓'}) : null))));
+  if (!g) { p.detail.append(el('p', {class: 'empty', textContent: 'Tap anything to try it on. Tap a place on your body to see only what goes there.'})); return; }
   const on = isOn(g), diff = on ? [] : changes(g), now = inSlot(g.type);
   p.detail.append(el('div', {class: 'about', style: '--c:' + colour(g)}, icon(g.base, 'big'), el('div', {},
     el('h2', {textContent: g.name}),
@@ -133,24 +137,4 @@ function drawJournal(p) {
   for (const id of G.save.notes.filter(n => NOTES[n])) p.body.append(el('button', {class: 'note-line quiet', textContent: NOTES[id].title, on: () => { sfx('page'); noteCard(NOTES[id].title, NOTES[id].text); }}));
   p.body.append(el('h3', {textContent: 'Places found'}));
   for (const id of AREA_ORDER) p.body.append(el('p', {class: 'empty', textContent: AREAS[id].name + ': ' + G.save.found[id].length + ' of ' + PLACES[id]}));
-}
-
-/* ---------- sound ---------- */
-let playing = 0;
-function drawSound(p) {
-  const slider = (which, name) => {
-    const say = el('output', {textContent: Math.round(sound[which] * 100)});
-    return el('label', {class: 'slide'}, el('span', {textContent: name}), el('input', {type: 'range', id: 'vol-' + which, min: 0, max: 100, value: Math.round(sound[which] * 100),
-      oninput: e => { setVolume(which, e.target.value / 100); say.textContent = e.target.value; mute.textContent = 'Mute everything'; show(); },   // no redraw here: it would take the slider out of your hand
-      onchange: () => { if (which === 'effects') sfx('hit'); }}), say);
-  };
-  const mute = el('button', {class: 'quiet wide', id: 'muteall', textContent: sound.muted ? 'Unmute' : 'Mute everything', on: () => { setMuted(!sound.muted); mute.textContent = sound.muted ? 'Unmute' : 'Mute everything'; }});
-  const now = el('p', {id: 'nowplaying'});
-  const show = () => { const t = sound.muted || !sound.music ? 'The music is off.' : nowPlaying() || 'Quiet for a while.'; if (now.textContent !== t) now.textContent = t; };
-  show();
-  clearInterval(playing);
-  playing = setInterval(() => { if (now.isConnected) show(); else clearInterval(playing); }, 400);
-  p.body.append(slider('music', 'Music'), slider('effects', 'Effects'),
-    el('div', {class: 'row'}, el('h2', {textContent: 'Now playing'}), now, el('div', {class: 'side'}, el('button', {id: 'nextpiece', textContent: 'Next', on: () => { nextPiece(); show(); }}))),
-    mute);
 }

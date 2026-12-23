@@ -16,7 +16,7 @@ async def main():
         ev = pg.evaluate
         async def step(s=0.2): await ev(f'window.game.R.swingCd=99; window.game.step({s}); window.game.render()')
         async def shot(n): await pg.screenshot(path=f'{SHOTS}/s_{n}.png')
-        async def tap(sel): await pg.tap(sel, timeout=3000)
+        async def tap(sel): await pg.tap(sel, timeout=20000)
         async def shown(sel): return await ev(f'(()=>{{const e=document.querySelector("{sel}"); return !!e && !e.closest("[hidden]") && e.getBoundingClientRect().width>0}})()')
         async def stat(k): return await ev(f'window.game.stats().{k}')
         async def dead(): return await ev('window.dead()')

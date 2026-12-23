@@ -55,7 +55,7 @@ async def main():
         for k in range(1, 11): await touch('touchMove', [(1, 200, 520 - 14 * k)]); await pg.wait_for_timeout(16)
         await rest(200, 380); await pg.wait_for_timeout(100)
         check('the skills scroll under a thumb', await ev('document.getElementById("pbody").scrollTop') > 40 and await ev('window.scrollY') == 0, str(await ev('document.getElementById("pbody").scrollTop')))
-        await pg.tap('#see-sound'); x, y = await mid('#vol-music')
+        await pg.tap('#pclose'); await pg.tap('#rmenu'); await pg.tap('#m-options'); x, y = await mid('#vol-music')
         await touch('touchStart', [(1, x + 40, y)])
         for k in range(1, 9): await touch('touchMove', [(1, x + 40 - 12 * k, y)])
         await touch('touchEnd', []); v = await ev('+document.getElementById("vol-music").value'); check('the volume slides', 20 < v < 65 and v == await ev('Math.round(JSON.parse(localStorage.getItem("co-sound")).music*100)'), str(v))

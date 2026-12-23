@@ -14,17 +14,18 @@ export function growth(st, tier) {
   const power = Math.sqrt(st.dmg / st.cd * 0.54 * st.maxHp / 100);
   return Math.min(2.2, Math.max(0, power / [1, 1.4, 2.2][tier] - 1));
 }
-// force: for the tests, to ask for one night in particular
-export function tonight(id, area, st, force = {}) {
-  const s = G.save, o = OMENS[force.omen] || omenOf(id), first = !s.raids && !force.omen;
+// force: for the tests, to ask for one night in particular. kept: a night you come back to
+export function tonight(id, area, st, force = {}, kept) {
+  const s = G.save, sky = [kept && kept.sky, force.omen, s.omens[id]].find(n => OMENS[n]) || 'none', o = OMENS[sky], first = !s.raids && !force.omen;
   const roll = o.thief ? 'carver' : area.rounds && !first && Math.random() < 0.5 ? 'sexton' : null;
   return {
-    omen: o, first, force: force.scenes || {}, was: s.scenes[id] || {}, scenes: {},
+    omen: o, sky, first, seed: Math.floor(Math.random() * 2e9), boss: !s.bossDead, force: force.scenes || {}, was: s.scenes[id] || {}, scenes: {},
     walker: force.walker === undefined ? roll : force.walker,
     grown: force.grown === undefined ? growth(st, area.tier) : force.grown,
     // sight: how far they see. carry: how far a noise goes. again: how often a body gets up. rouse: how lightly they sleep
     sight: o.sight || 1, carry: o.carry || 1, again: o.again || 0.45, rouse: 1,
     stir: 0, stage: 0, next: 0, sent: 0, gutter: 0, stolen: [], met: false,
+    ...kept,
   };
 }
 

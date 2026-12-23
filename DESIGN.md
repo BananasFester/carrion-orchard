@@ -62,6 +62,12 @@ Noise, digging, killing and time all stir it. It listens, then it follows, then 
 
 It also grows with you. What the village sells feeds it, so a strong carver meets a stronger orchard, though never quite as much stronger.
 
+## Stopping (built)
+
+A raid can be paused at any moment, and left at any moment. It waits exactly where you stood: the same graves open, the same dead about, the same things in your satchel. Coming back gives you three seconds to find your feet.
+
+Leaving is not a way out. Falling is final the moment it happens. Giving up takes you home at once, and what you carried stays behind, as if you had fallen.
+
 ## Weapons and gear (built)
 
 Six places to wear something: hands, head, body, gloves, feet and a charm. The satchel is where you choose.
@@ -73,7 +79,7 @@ Six places to wear something: hands, head, body, gloves, feet and a charm. The s
 - Elias's Coat hangs by the door from the first day. It cannot be sold. It still smells of apples.
 - The chest holds 60 pieces. Past that, the poorest spares are sold for you.
 
-Clothes do not show on the carver yet. Only the weapon does.
+What you wear is what you see, in the village and out there: every hood, coat, glove, boot and charm has its own look, and the better the find, the finer its trim. The satchel shows you in it before you put it on. The carver with nothing on stays the plain blue figure you start as.
 
 ## Skills and abilities (built)
 

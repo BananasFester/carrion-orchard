@@ -8,6 +8,8 @@ BEFORE = {'v': 2, 'mats': {'t': 12, 's': 9, 'b': 31}, 'silver': 77, 'hearts': 1,
           'up': {'smith': 1, 'setter': 1, 'stitcher': 0, 'widow': 0}, 'layout': [{'t': 'f_smith', 'x': -7, 'z': -6, 'r': 0.35}, {'t': 'tavern', 'x': 5, 'z': 5, 'r': 1}], 'roof': 'moss',
           'found': {'orchard': ['cart', 'sexton', 'crypt'], 'chapel': [], 'mill': []}, 'unlocked': {'orchard': True, 'chapel': True, 'mill': False}, 'notes': ['cart', 'sexton'], 'bossDead': False, 'raids': 4, 'talked': {'smith': 3}, 'seenHelp': True}
 DAMAGED = {**BEFORE, 'kit': 1, 'xp': 'lots', 'skills': {'spin': 99, 'nonsense': 3, 'sharp': -1}, 'slots': ['nonsense', 'spin', 'x'], 'weapon': 'odd2', 'charm': 7, 'worn': {'hood': 'nowhere', 'coat': 5},
+           'mats': {'t': 'many', 's': -4, 'b': None}, 'silver': None, 'raids': '9', 'roof': 'gold', 'layout': [None, 'x', {'t': 'nothing', 'x': 0, 'z': 0, 'r': 0}, {'t': 'tavern', 'x': 'left', 'z': 5, 'r': 1}, {'t': 'tavern', 'x': 5, 'z': 5, 'r': 1}],
+           'found': 3, 'unlocked': [], 'notes': 'none', 'talked': 7, 'told': None, 'up': {'smith': 'high'}, 'omens': {'orchard': 'frogs'}, 'scenes': 'x', 'raid': 'gone', 'at': 'noon',
            'gear': [None, {'id': 'odd1', 'type': 'weapon', 'base': 'spoon', 'rarity': 0, 'perks': []}, {'id': 'odd2', 'type': 'hood', 'base': 'cowl', 'rarity': 9, 'perks': []}, {'id': 'odd3', 'type': 'weapon', 'base': 'sword', 'rarity': 1, 'perks': ['gone'], 'name': 'Fine Short Sword'}]}
 put = lambda save: "if(!sessionStorage.x){sessionStorage.x=1; localStorage.clear(); localStorage.setItem('co-save2', JSON.stringify(%s))}" % json.dumps(save)
 
@@ -42,9 +44,11 @@ async def main():
         report(errs); await b.close()
         # a save with rubbish in it
         b, pg, errs = await fresh(p, put(DAMAGED))
-        got = await pg.evaluate('(()=>{const s=window.game.G.save; return {xp:s.xp, skills:s.skills, slots:s.slots, gear:s.gear.map(g=>g.id)}})()')
-        check('a damaged save is mended', got == {'xp': 0, 'skills': {}, 'slots': [None, None], 'gear': ['odd3']}, str(got))
-        await pg.tap('#enter'); await pg.evaluate('window.game.step(0.3); window.game.go("orchard"); window.game.step(1); window.game.village(); window.game.step(0.3)')
+        got = await pg.evaluate('(()=>{const s=window.game.G.save; return {xp:s.xp, skills:s.skills, slots:s.slots, gear:s.gear.map(g=>g.id), mats:s.mats, silver:s.silver, raids:s.raids, roof:s.roof, taverns:s.layout.filter(i=>i.t==="tavern").length, notes:s.notes, smith:s.up.smith, way:s.unlocked.orchard, hearts:s.hearts}})()')
+        check('a damaged save is mended', got == {'xp': 0, 'skills': {}, 'slots': [None, None], 'gear': ['odd3'], 'mats': {'t': 0, 's': 0, 'b': 0}, 'silver': 0, 'raids': 0, 'roof': 'rust', 'taverns': 1, 'notes': [], 'smith': 0, 'way': True, 'hearts': 1}, str(got))
+        await pg.tap('#enter'); await pg.evaluate('window.game.step(0.3)'); check('a raid that is no raid leads home', await pg.evaluate('[window.game.mode(), window.game.G.save.raid]') == ['village', None]); await pg.tap('#cardok')
+        errs[:] = [e for e in errs if 'could not be laid out again' not in e]
+        await pg.evaluate('window.game.step(0.3); window.game.go("orchard"); window.game.step(1); window.game.village(); window.game.step(0.3)')
         await pg.tap('#bag'); await pg.tap('#see-gear'); await pg.tap('#item-odd3'); await pg.tap('#wearit')
         check('and still plays', await pg.evaluate('window.game.G.save.weapon') == 'odd3')
         report(errs); await b.close()

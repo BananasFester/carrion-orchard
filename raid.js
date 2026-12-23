@@ -1,14 +1,15 @@
 // A raid: walk a hand-made place, open things, fight what guards them, get home.
-import {renderer, THREE, V3, rand, irand, pick, clamp, seeded, scene, weather, Actor, TEX, prop, bakeStatic, disposeTree,
+import {renderer, THREE, V3, chance, rand, irand, pick, shuffled, drawFrom, clamp, seeded, scene, weather, Actor, TEX, prop, bakeStatic, disposeTree,
   glow, groundTexture, lightPool, lamp, aim, shake, say, spray, stain, slash, streak, clearFx, pushOut} from './core.js';
-import {G, SLOTS, persist, stats, wornGear, setWorn, trimStash, rollGear, makeGear, drawOmens, RARITY, WEAPONS, NOTES, MAT_NAMES} from './items.js';
+import {G, persist, stats, wornGear, takeHome, rollGear, makeGear, drawOmens, RARITY, WEAPONS, NOTES, MAT_NAMES} from './items.js';
 import {gainXp, levelOf} from './skills.js';
 import * as Arts from './abilities.js';
 import {makeEnemy, updateEnemy, showEnemy, putAway, dropTele, endTele, survey, awake, buried, unaware, hittable, girth, notice, noise, flinch, willRise, lieDown} from './dead.js';
 import {tonight, stir, updateNight} from './night.js';
 import {sfx, soundscape, bossMusic, hushMusic, fightNear, dread} from './audio.js';
-import {hero, spawnHero, walk, locomotion, place, confine, equip} from './hero.js';
+import {hero, spawnHero, walk, locomotion, place, confine, dress} from './hero.js';
 import {AREAS} from './areas.js';
+import {wornIn, putBack} from './kept.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const R = {on: false, events: {banner() {}, note() {}, gear() {}, level() {}, end() {}, once() {}}};
@@ -85,7 +86,7 @@ function featureLayer(area) {
           g.fillStyle = soft; g.beginPath(); g.arc(X(x), Z(z), rand(0.18, 0.42) * width * k, 0, 7); g.fill();
         }
         for (let n = 0; n < len * 6; n++) {
-          const t = Math.random(), x = ax + (bx - ax) * t + rand(-0.6, 0.6) * width, z = az + (bz - az) * t + rand(-0.6, 0.6) * width;
+          const t = chance(), x = ax + (bx - ax) * t + rand(-0.6, 0.6) * width, z = az + (bz - az) * t + rand(-0.6, 0.6) * width;
           g.fillStyle = `rgba(206,188,156,${rand(0.06, 0.2)})`; g.beginPath(); g.ellipse(X(x), Z(z), rand(2, 5), rand(1.5, 3.5), rand(0, 3), 0, 7); g.fill();
         }
       }
@@ -104,7 +105,7 @@ function featureLayer(area) {
         const h = Math.min(size, z + d - zz);
         for (let xx = x - (row % 2 ? size / 2 : 0); xx < x + w - 0.01; xx += size) {
           const left = Math.max(x, xx), wide = Math.min(x + w, xx + size) - left;
-          g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,240,230' : '0,0,0'},${rand(0.02, 0.09)})`;
+          g.fillStyle = `rgba(${chance() < 0.5 ? '255,240,230' : '0,0,0'},${rand(0.02, 0.09)})`;
           g.fillRect(X(left), Z(zz), wide * k, h * k);
           g.strokeRect(X(left), Z(zz), wide * k, h * k);
         }
@@ -164,7 +165,7 @@ function builder(area) {
       const n = Math.max(1, Math.round(len / 3)), piece = len / n, stone = name === 'd-wall';
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n;
-        const v = stone && Math.random() < 0.22 ? pick(['d-wall_cracked', 'd-wall_broken']) : name;
+        const v = stone && chance() < 0.22 ? pick(['d-wall_cracked', 'd-wall_broken']) : name;
         statics.push({n: v, x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, ry, s: piece / 4, sy: stone ? 2.1 / piece : 1});
       }
       const hd = stone ? 0.45 : 0.25;
@@ -176,7 +177,7 @@ function builder(area) {
         g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
         g.filter = 'blur(6px)'; g.fillStyle = '#fff';
         g.beginPath();
-        for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, k = 0.86 + Math.random() * 0.1; const px = 128 + Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.55) * 124 * k, py = 128 + Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.55) * 124 * k; i ? g.lineTo(px, py) : g.moveTo(px, py); }
+        for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, k = 0.86 + chance() * 0.1; const px = 128 + Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.55) * 124 * k, py = 128 + Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.55) * 124 * k; i ? g.lineTo(px, py) : g.moveTo(px, py); }
         g.fill();
       });
       const skin = draw(g => {
@@ -185,7 +186,7 @@ function builder(area) {
         gr.addColorStop(0, 'rgba(4,14,20,.75)'); gr.addColorStop(1, 'rgba(90,150,150,.35)');
         g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
         g.strokeStyle = 'rgba(170,215,215,.3)'; g.lineWidth = 1.5;
-        for (let i = 0; i < 70; i++) { const px = Math.random() * 256, py = Math.random() * 256, len = 6 + Math.random() * 22; g.beginPath(); g.moveTo(px, py); g.lineTo(px + len, py); g.stroke(); }
+        for (let i = 0; i < 70; i++) { const px = chance() * 256, py = chance() * 256, len = 6 + chance() * 22; g.beginPath(); g.moveTo(px, py); g.lineTo(px + len, py); g.stroke(); }
       });
       skin.colorSpace = THREE.SRGBColorSpace;
       R.textures.push(shape, skin);
@@ -293,15 +294,15 @@ function builder(area) {
       list[i]();
     },
     // so many of a longer list
-    some(n, list) { for (const f of list.slice().sort(() => Math.random() - 0.5).slice(0, n)) f(); },
+    some(n, list) { for (const f of shuffled(list).slice(0, n)) f(); },
     // what lies in a grave or a coffin tonight. If it knocks, somebody is in there with better things
     lot(loot) {
-      const x = Math.random();
-      if (x < 0.42) return {...loot, c: [(loot.c ? loot.c[0] : 4) + 6, (loot.c ? loot.c[1] : 8) + 10], ...(Math.random() < 0.35 ? {gear: R.area.tier} : {}), riser: Math.random() < 0.3 ? 'runner' : 'minion'};
+      const x = chance();
+      if (x < 0.42) return {...loot, c: [(loot.c ? loot.c[0] : 4) + 6, (loot.c ? loot.c[1] : 8) + 10], ...(chance() < 0.35 ? {gear: R.area.tier} : {}), riser: chance() < 0.3 ? 'runner' : 'minion'};
       return x < 0.86 ? loot : {b: [1, 2]};
     },
     boss(x, z, spec) {
-      if (G.save.bossDead) { R.pending.push({kind: 'brute', x, z, o: {state: 'guard', name: 'What is left of him'}}); A.chest(x + 3, z - 3, 0, {gear: 2, h: 1, c: [30, 50]}); return; }
+      if (!R.night.boss) { R.pending.push({kind: 'brute', x, z, o: {state: 'guard', name: 'What is left of him'}}); A.chest(x + 3, z - 3, 0, {gear: 2, h: 1, c: [30, 50]}); return; }
       R.pending.push({kind: 'miller', x, z, o: {state: 'guard', face: 0, name: 'The Miller', spec}});
     },
   };
@@ -324,25 +325,45 @@ function builder(area) {
 }
 
 /* ---------- start and stop ---------- */
-export function startRaid(id, force) {
+// force: one night in particular, for the tests. kept: a raid that was left half way (kept.js)
+export function startRaid(id, force, kept) {
   stopRaid();
+  if (kept) kept = JSON.parse(JSON.stringify(kept));
   const area = AREAS[id];
-  const worn = wornGear(), st = stats(worn), night = tonight(id, area, st, force);
+  const worn = kept ? wornIn(kept) : wornGear(), st = stats(worn), night = tonight(id, area, st, force, kept && kept.night);
   const doors = area.doors || [{...area.start, out: [0, 1.5], yaw: Math.PI}];
-  let door = night.force.door ?? (night.first ? 0 : irand(0, doors.length - 1));
-  if (night.force.door === undefined && doors.length > 1 && door === night.was.door) door = (door + 1) % doors.length;   // never in by the same way twice running
+  let door = kept ? kept.door : night.force.door ?? (night.first ? 0 : irand(0, doors.length - 1));
+  if (!kept && night.force.door === undefined && doors.length > 1 && door === night.was.door) door = (door + 1) % doors.length;   // never in by the same way twice running
   night.scenes.door = door;
   Object.assign(R, {
     on: true, id, area, night, door: doors[door], told: false, root: new THREE.Group(), colliders: [], acts: [], pois: [], lights: [], ripples: [], props: [], pending: [],
     enemies: [], corpses: [], gibs: [], pickups: [], orbs: [], teles: [], opening: [], rising: [], textures: [], paved: [], exit: null,
-    st, worn, brought: {...worn}, hp: st.maxHp, charges: st.charges, recharge: 0, swing: null, swingCd: 0, lunge: null, unhurt: 9, hurtGlow: 0, alt: 0,
+    st, worn, brought: wornGear(), hp: st.maxHp, charges: st.charges, recharge: 0, swing: null, swingCd: 0, lunge: null, unhurt: 9, hurtGlow: 0, alt: 0,
     arts: Arts.fresh(), spared: false, guard: 0, xp0: G.save.xp,
     bag: {t: 0, s: 0, b: 0, c: 0, h: 0, tonics: 0, gear: [], notes: [], keys: []},
-    free: st.tonics, action: null, t: 0, wentOut: false, over: false, result: null, carved: 0, newPlaces: [], letters: [], saidFull: false, mapT: 0, hitStop: 0,
+    free: st.tonics, action: null, t: 0, wentOut: false, over: false, result: null, carved: 0, newPlaces: [], letters: [], saidFull: false, keep: false, hitStop: 0,
   });
   scene.add(R.root);
   renderer.toneMappingExposure = 1.12 * (night.omen.bright || 1);
   weather(night.omen.haze, night.omen.color);
+  try { layOut(area); } finally { drawFrom(); }
+  R.cell = 2;
+  R.fw = Math.ceil((R.bounds.x1 - R.bounds.x0) / R.cell);
+  R.fh = Math.ceil((R.bounds.z1 - R.bounds.z0) / R.cell);
+  R.fog = new Uint8Array(R.fw * R.fh);
+  if (kept) putBack(kept);
+  else for (const p of R.pending) if (Math.hypot(p.x - hero.x, p.z - hero.z) > 7) makeEnemy(p.kind, p.x, p.z, p.o);   // nothing waits right at the lantern
+  reveal();
+  aim(hero.x, hero.z - 1.6, 1, 1, true);
+  updateRaid(0.001, {x: 0, y: 0});
+  soundscape(id);
+  dread(R.night.stage);
+  if (R.enemies.some(e => e.kind === 'miller' && awake(e))) bossMusic(true);
+  persist();
+}
+// the place itself, all of it drawn from one number. That number is all a save needs to lay it out again
+function layOut(area) {
+  drawFrom(R.night.seed);
   const size = area.bounds, cx = (size.x0 + size.x1) / 2, cz = (size.z0 + size.z1) / 2;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(size.x1 - size.x0 + 50, size.z1 - size.z0 + 50).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({map: groundTexture(area.look, [10, 11])}));
   ground.position.set(cx, 0, cz);
@@ -350,22 +371,15 @@ export function startRaid(id, force) {
   R.ground = ground;
   R.features = featureLayer(area);
   R.root.add(R.features);
+  drawFrom(R.night.seed + 1);   // apart from the painting, so that a change to that moves nothing here
   const A = builder(area);
   area.build(A);
   A.finish();
-  spawnHero(R.door.x, R.door.z, R.door.yaw, worn.weapon);
+  R.print = R.acts.reduce((n, a) => Math.imul(n, 31) + a.kind.charCodeAt(0) + Math.round(a.x * 10) * 7 + Math.round(a.z * 10) | 0, R.acts.length);   // to tell whether it is still the same place
+  spawnHero(R.door.x, R.door.z, R.door.yaw, R.worn);
   R.bounds = {x0: size.x0, x1: size.x1, z0: size.z0, z1: size.z1};
   survey();
   walkers(area);
-  for (const p of R.pending) if (Math.hypot(p.x - hero.x, p.z - hero.z) > 7) makeEnemy(p.kind, p.x, p.z, p.o);   // nothing waits right at the lantern
-  R.cell = 2;
-  R.fw = Math.ceil((size.x1 - size.x0) / R.cell);
-  R.fh = Math.ceil((size.z1 - size.z0) / R.cell);
-  R.fog = new Uint8Array(R.fw * R.fh);
-  reveal();
-  aim(hero.x, hero.z - 1.6, 1, 1, true);
-  updateRaid(0.001, {x: 0, y: 0});
-  soundscape(id);
 }
 // who else is out tonight
 function walkers(area) {
@@ -382,15 +396,14 @@ function walkers(area) {
       if (!['chest', 'trunk', 'coffin'].includes(a.kind) || a.note || !a.loot || a.loot.riser || a.loot.key) continue;
       stops.push([a.x, a.z]);
       if (stops.length % 3 === 0) continue;   // he has not found them all yet
-      N.stolen.push(a.loot); a.used = true;
-      if (a.lid) R.opening.push({lid: a.lid, t: 1, slide: a.kind === 'coffin'}); else a.obj.scale.y *= 0.92;
+      N.stolen.push(a.loot); use(a, true);
     }
     const i = far(stops), [x, z] = stops[i];
     R.pending.push({kind: 'carver', x, z: z + 1.6, o: {state: 'digging', stops, stop: i, hunter: true}});
   }
 }
 export function stopRaid() {
-  if (!R.root) return;
+  if (!R.root) return;   // it may be only half built, if laying it out went wrong
   fightNear(false); dread(0);
   weather();
   Arts.clear();
@@ -399,11 +412,11 @@ export function stopRaid() {
   for (const a of R.props) a.dispose();
   for (const g of R.gibs) dropGib(g);
   for (const t of R.teles) dropTele(t);
-  R.features.userData.tex.dispose();
+  if (R.features) R.features.userData.tex.dispose();
   for (const t of R.textures) t.dispose();
-  R.ground.material.map.dispose();
+  if (R.ground) R.ground.material.map.dispose();
   disposeTree(R.root);
-  Object.assign(R, {root: null, on: false, enemies: [], corpses: [], gibs: [], pickups: [], orbs: [], teles: [], props: [], action: null});
+  Object.assign(R, {root: null, on: false, features: null, ground: null, enemies: [], corpses: [], gibs: [], pickups: [], orbs: [], teles: [], props: [], action: null});
   clearFx();
 }
 
@@ -549,7 +562,7 @@ function kill(e, dx, dz, carve, final) {
   if (e.risen < 1 || e.state !== 'down') e.actor.play('Death_C_Skeletons', {once: true, speed: 1.5, fade: 0.08, restart: true});
   R.corpses.push({actor: e.actor, t: 0});
   if (e.kind === 'miller') {
-    G.save.bossDead = true; persist();
+    G.save.bossDead = true; soon();
     R.hitStop = 0.25; shake(0.6); bossMusic(false); sfx('down');
     R.events.banner('The Miller is still', 'He kept the cup. Something was under it.');
     loot(e.spec.chest, e.x, e.z);
@@ -567,11 +580,12 @@ function kill(e, dx, dz, carve, final) {
   }
 }
 // a page found on a body, once the banner has gone and nobody is at your throat. Only the first time
-function later(id) { if (!G.save.notes.includes(id)) R.letters.push({id, t: 2.2}); }
+function later(id) { if (!G.save.notes.includes(id)) R.letters.push({id, t: 2.2, now: false}); }
+const soon = () => { R.keep = true; };   // saved at the end of this frame, once everything it led to has happened
 // what you learn is yours at once, even if you never get home
 function gain(xp) {
   const level = gainXp(xp);
-  persist();
+  soon();
   if (!level) return;
   sfx('level');
   for (let i = 0; i < 3; i++) spray(hero.x, 0.4 + i * 0.7, hero.z, '#ffd48d', 14, 3.4);
@@ -669,6 +683,13 @@ function lootModel(kind, extra) {
   g.add(beam, glow(0, 0.4, 0, 2.4, col, 0.7));
   return g;
 }
+// something on the ground. v: the way it is thrown, or nothing if it has been lying there
+export function lay(kind, val, x, z, extra, v) {
+  const obj = lootModel(kind, extra);
+  obj.position.set(x, v ? 1 : 0.2, z);
+  R.root.add(obj);
+  R.pickups.push({kind, val, extra, obj, t: 0, mt: 0, v: v || new V3(), rest: !v, magnet: false});
+}
 function drop(kind, amount, x, z, extra) {
   if (amount <= 0) return;
   const pieces = kind === 'gear' || kind === 'key' || kind === 'h' || kind === 'tonic' ? amount : Math.min(amount, 6);
@@ -676,11 +697,8 @@ function drop(kind, amount, x, z, extra) {
   for (let i = 0; i < pieces; i++) {
     const val = kind === 'gear' || kind === 'key' ? 1 : Math.ceil(left / (pieces - i));
     left -= val;
-    const obj = lootModel(kind, extra);
-    obj.position.set(x, 1.0, z);
-    R.root.add(obj);
     const a = rand(0, 6.3), sp = kind === 'gear' || kind === 'key' ? 1.2 : rand(1.2, 3.2);
-    R.pickups.push({kind, val, extra, obj, t: 0, mt: 0, v: new V3(Math.cos(a) * sp, rand(3.5, 6), Math.sin(a) * sp), rest: false, magnet: false});
+    lay(kind, val, x, z, extra, new V3(Math.cos(a) * sp, rand(3.5, 6), Math.sin(a) * sp));
   }
 }
 export function loot(spec, x, z) {
@@ -706,7 +724,7 @@ function collect(p) {
     sfx('key');
     if (p.extra === 'crypt') R.events.banner('The crypt key', "It was buried with the gravedigger's things.");
     else {
-      G.save.unlocked[p.extra] = true; persist();
+      G.save.unlocked[p.extra] = true; soon();
       R.events.banner(p.extra === 'chapel' ? 'The Chapel key' : "The Tallyman's page", (p.extra === 'chapel' ? 'Hollow Chapel' : 'The Drowned Mill') + ' is open to you from the gate.');
     }
     return;
@@ -790,40 +808,51 @@ function actionStep(dt, mag) {
   }
   if (A.t >= A.time) { R.action = null; finishAct(a); }
 }
+// a thing that has been used, and how it looks from then on. old: it has been like that for a while, so nothing moves
+export function use(a, old) {
+  a.used = true;
+  const lid = slide => { if (a.lid) R.opening.push({lid: a.lid, t: old ? 1 : 0, slide}); };
+  if (a.kind === 'chest') lid(false);
+  else if (a.kind === 'coffin') lid(true);
+  else if (a.kind === 'trunk') a.obj.scale.y *= 0.92;
+  else if (a.kind === 'node') { a.col.off = true; a.obj.visible = false; }
+  else if (a.kind === 'remains') a.obj.visible = a.sack.visible = false;
+  else if (a.kind === 'note') a.obj.visible = a.halo.visible = false;
+  else if (a.kind === 'grave') {
+    a.obj.visible = false;
+    const hole = new THREE.Mesh(holeGeo, holeMat);
+    hole.position.set(a.x, 0.04, a.z); hole.rotation.y = a.obj.rotation.y; hole.userData.shared = true;
+    R.root.add(hole);
+  } else if (a.kind === 'crypt') {   // the founder's chest comes up out of the ground
+    const o = prop('d-chest_gold', 1.05);
+    o.position.set(a.x, old ? 0 : -1.4, a.z - 0.4);
+    R.root.add(o);
+    if (!old) R.rising.push({o, t: 0});
+    R.acts.push({kind: 'chest', x: a.x, z: a.z - 0.4, reach: 2.2, label: 'Open', time: 0.9, obj: o, lid: o.getObjectByName('chest_gold_lid'), loot: a.spec.chest, note: a.spec.note, used: false, star: glint(a.x, a.z - 0.4)});
+  }
+}
 function finishAct(a) {
   if (a.kind === 'exit') return finish(true);
-  a.used = true;
+  use(a);
   if (['chest', 'trunk', 'coffin', 'grave', 'remains', 'crypt'].includes(a.kind)) gain(2);
   stir({node: 3, grave: 4, crypt: 30, shrine: 8, note: 0}[a.kind] ?? 2);
   if (a.says) say(a.says, a.x, 2.4, a.z, 'bad');
   const front = {x: a.x + (hero.x - a.x) * 0.45, z: a.z + (hero.z - a.z) * 0.45};
   const rise = (x, z, kind) => { makeEnemy(kind, x, z, {state: 'rise'}); say('Not empty.', x, 2.6, z, 'bad'); };
-  if (a.kind === 'chest') { R.opening.push({lid: a.lid, t: 0}); loot(a.loot, front.x, front.z); }
-  else if (a.kind === 'trunk') { a.obj.scale.y *= 0.92; loot(a.loot, front.x, front.z); }
+  if (a.kind === 'chest' || a.kind === 'trunk' || a.kind === 'remains') loot(a.loot, front.x, front.z);
   else if (a.kind === 'coffin') {
-    if (a.lid) R.opening.push({lid: a.lid, t: 0, slide: true});
     if (a.loot && a.loot.riser) rise(front.x, front.z, a.loot.riser);
     loot(a.loot, front.x, front.z);
   } else if (a.kind === 'grave') {
-    a.obj.visible = false;
-    const hole = new THREE.Mesh(holeGeo, holeMat);
-    hole.position.set(a.x, 0.04, a.z); hole.rotation.y = a.obj.rotation.y; hole.userData.shared = true;
-    R.root.add(hole);
     spray(a.x, 0.3, a.z, '#5b4636', 26, 3.6);
     stain(a.x, a.z, 1);
     if (a.loot && a.loot.riser) rise(a.x, a.z + 0.4, a.loot.riser);
     loot(a.loot, a.x, a.z);
   } else if (a.kind === 'node') {
-    a.col.off = true;
-    a.obj.visible = false;
     sfx(a.res === 'timber' ? 'snap' : a.res === 'stone' ? 'rubble' : 'crack');
     spray(a.x, 0.7, a.z, a.tint, 26, 3.8);
     drop(a.res === 'timber' ? 't' : a.res === 'stone' ? 's' : 'b', irand(4, 6) + R.area.tier, a.x, a.z);
-  } else if (a.kind === 'remains') {
-    a.obj.visible = false; a.sack.visible = false;
-    loot(a.loot, front.x, front.z);
-  } else if (a.kind === 'note') { a.obj.visible = false; a.halo.visible = false; }
-  else if (a.kind === 'shrine') {
+  } else if (a.kind === 'shrine') {
     R.hp = R.st.maxHp; R.charges = R.st.charges; Arts.refresh();
     sfx('pray');
     say('Your wounds close.', hero.x, 2.8, hero.z, 'good');
@@ -836,21 +865,12 @@ function finishAct(a) {
     noise(a.x, a.z, 16);
     const out = pick(a.spec.out || [['minion', 'minion']]);
     out.forEach((kind, i) => rise(a.x + (i - (out.length - 1) / 2) * (out.length > 2 ? 3 : 6), a.z + 0.5, kind));
-    const o = prop('d-chest_gold', 1.05);
-    o.position.set(a.x, -1.4, a.z - 0.4);
-    R.root.add(o);
-    R.rising.push({o, t: 0});
-    R.acts.push({kind: 'chest', x: a.x, z: a.z - 0.4, reach: 2.2, label: 'Open', time: 0.9, obj: o, lid: o.getObjectByName('chest_gold_lid'), loot: a.spec.chest, note: a.spec.note, used: false, star: glint(a.x, a.z - 0.4)});
   }
-  if (a.note) {
-    const id = a.note;
-    if (a.kind === 'note') readNote(id);
-    else setTimeout(() => R.on && !R.over && readNote(id), 1100);
-  }
+  if (a.note) { if (a.kind === 'note') readNote(a.note); else R.letters.push({id: a.note, t: 1.1, now: true}); }
 }
 function readNote(id) {
   if (!NOTES[id]) return;
-  if (!G.save.notes.includes(id)) { G.save.notes.push(id); R.bag.notes.push(id); persist(); gain(5); }
+  if (!G.save.notes.includes(id)) { G.save.notes.push(id); R.bag.notes.push(id); gain(5); }
   sfx('page');
   R.events.note(id);
 }
@@ -872,7 +892,8 @@ export const speedMul = () => Math.max(0.62, 1 - Math.max(0, load() - R.st.capac
 export function wear(slot, g) {
   R.worn[slot] = g;
   restat();
-  if (slot === 'weapon') { R.swing = null; equip(g); }
+  if (slot === 'weapon') R.swing = null;
+  dress(R.worn);
 }
 export function restat() {   // after a change of gear or a new skill
   const part = R.hp / R.st.maxHp, had = R.st.charges;
@@ -907,23 +928,24 @@ export function hurtHero(dmg) {
     finish(false);
   }
 }
-export function finish(home) {
+export const giveUp = () => { if (R.on) finish(false, true); };
+export function finish(home, gaveUp = false) {
   if (R.over) return;
   R.over = true;
   R.action = null;
   const bag = R.bag, s = G.save;
-  const result = {home, area: R.area.name, id: R.id, t: bag.t, s: bag.s, b: bag.b, c: bag.c, h: bag.h, gear: bag.gear, notes: bag.notes.slice(), carved: R.carved, places: R.newPlaces.slice(), found: s.found[R.id].length, total: R.pois.length,
+  const result = {home, gaveUp, area: R.area.name, id: R.id, t: bag.t, s: bag.s, b: bag.b, c: bag.c, h: bag.h, gear: bag.gear, notes: bag.notes.slice(), carved: R.carved, places: R.newPlaces.slice(), found: s.found[R.id].length, total: R.pois.length,
     xp: s.xp - R.xp0, level: levelOf(s.xp), from: levelOf(R.xp0)};
   if (home) {
-    s.mats.t += bag.t; s.mats.s += bag.s; s.mats.b += bag.b; s.silver += bag.c; s.hearts += bag.h; s.tonics += bag.tonics;
-    s.gear.push(...bag.gear);
-    for (const {id} of SLOTS) setWorn(id, R.worn[id]);
-    result.sold = trimStash();
+    result.sold = takeHome(bag, R.worn);
     sfx('home');
     hero.actor.stopAll();
     hero.actor.play('Cheer', {once: true});
     hero.yaw = 0;
-  } else sfx('death');   // the save still says what you left home in, so anything found and worn since is gone
+  } else {   // the save still says what you left home in, so anything found and worn since is gone
+    sfx(gaveUp ? 'gate' : 'death');
+    if (gaveUp) { hero.actor.stopAll(); hero.actor.play('Idle'); }
+  }
   hushMusic(); dread(0);
   Arts.clear();
   s.raids++;
@@ -931,7 +953,7 @@ export function finish(home) {
   drawOmens(s.omens);
   persist();
   R.result = result;
-  R.endT = home ? 1.3 : 2.2;
+  R.endT = home ? 1.3 : gaveUp ? 0.6 : 2.2;
 }
 
 /* ---------- map ---------- */
@@ -1022,7 +1044,7 @@ export function updateRaid(dt, stick) {
       p.seen = true;
       const list = G.save.found[R.id];
       if (!list.includes(p.id)) {
-        list.push(p.id); R.newPlaces.push(p.name); persist();
+        list.push(p.id); R.newPlaces.push(p.name); soon();
         R.events.banner(p.name, 'Discovered · ' + list.length + ' of ' + R.pois.length);
         sfx('discover');
         gain(8);
@@ -1079,7 +1101,7 @@ export function updateRaid(dt, stick) {
   updateGibs(dt);
   updatePickups(dt);
   flushTally(dt);
-  if (alive && R.letters.length && (R.letters[0].t -= dt) < 0 && R.unhurt > 2) readNote(R.letters.shift().id);
+  if (alive && R.letters.length && (R.letters[0].t -= dt) < 0 && (R.letters[0].now || R.unhurt > 2)) readNote(R.letters.shift().id);
   for (const o of R.opening) {
     o.t += dt;
     const u = Math.min(1, o.t / 0.45);
@@ -1123,5 +1145,6 @@ export function updateRaid(dt, stick) {
   const flicker = R.night.gutter > 0 ? 0.25 + 0.75 * Math.abs(Math.sin(R.night.gutter * 17) * Math.sin(R.night.gutter * 7.3)) : 1, reach = R.st.light * (R.night.omen.lamp || 1);
   lamp.intensity = 17 * (reach / 14) * (1 + R.arts.flash * 3) * flicker;
   lamp.distance = reach;
+  if (R.keep) { R.keep = false; persist(); }
   if (R.over) { R.endT -= dt; if (R.endT <= 0 && R.result) { const r = R.result; R.result = null; R.events.end(r); } }
 }

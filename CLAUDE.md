@@ -25,8 +25,10 @@ python serve.py                  # http://localhost:8000
 python tests/flows.py            # run after any gameplay change
 python tests/nights.py           # run after changing the dead, the omens or the raid maps
 python tests/touch.py            # run after any input or layout change
+python tests/menu.py             # run after changing the menu, the options or how the game saves
+python tests/kept.py             # run after changing how a raid is built, what happens in one, or the dead
 python tests/saves.py            # run after any change to the save
-python tests/gear.py             # run after changing gear or the satchel
+python tests/gear.py             # run after changing gear, the satchel or how clothes look
 python tests/skills.py           # run after changing skills or abilities
 python tests/sound.py            # run after changing audio
 python tests/balance.py mid orchard,chapel,mill 0.85 5   # after combat numbers change. Targets are at the top of the file
@@ -39,6 +41,10 @@ Test setup is in `README.md`. To look at a change, read the screenshots in `test
 ## Rules that are easy to break
 
 - **Saves.** They live in `localStorage` under `co-save2`, with `v: 2`. Existing players must keep their village. New fields need a default in `freshSave()`, and `adopt()` must still accept old saves. Building ids in `BUILD` are stored in saves, so do not rename them.
+- **One number, one raid.** A raid left half way is not stored, only the number it was drawn from (`R.night.seed`). So everything that lays one out draws from `rand`, `irand`, `pick`, `chance` or `shuffled` in `core.js`, never from `Math.random()`, and reads what it needs of the save through `R.night`. Something new that changes during a raid needs a line in `kept.js`, and `use()` in `raid.js` is the one place that says what a used thing looks like. When what `kept.js` writes changes its meaning, raise its `v`: players in the middle of a raid are then brought home with what they carry.
+- **Options are not in the save.** `prefs.js` (`co-prefs`) and the volume (`co-sound`) belong to the phone. The save can be copied to another one.
+- **Say it only if it is so.** `persist()` returns whether it worked. A browser can refuse, and the menu must not claim otherwise.
+- **The carver with nothing on** is drawn exactly as the model came, to the pixel. `gear.py` checks it. Clothes are cut from the other KayKit characters in `wardrobe.js`, and `m/` stays as it is.
 - **Relative paths only** (`./m/...`, `./audio/...`), so the game works from a GitHub Pages subfolder.
 - **Portrait phone first.** Buttons stay within thumb reach, and nothing scrolls the page.
 - **Textures in `m/` are final.** They were recoloured by hand. `tools/pack.mjs` rebuilds only the `.glb` files.
@@ -52,7 +58,6 @@ Test setup is in `README.md`. To look at a change, read the screenshots in `test
 
 ## State of things
 
-- Built: village, building, five villagers, three raid areas that are laid out anew each time, omens, a place that wakes and hunts you, two named dead who come and go, loot, six gear slots, levels and skills, six abilities, upgrades, notes, one boss, music and sound effects.
-- Clothes change your numbers but do not show on the character. Only the weapon does.
+- Built: village, building, five villagers, three raid areas that are laid out anew each time, omens, a place that wakes and hunts you, two named dead who come and go, loot, six gear slots that show on the character, levels and skills, six abilities, upgrades, notes, one boss, music and sound effects, a menu with pause, saving, options and copies of the save, raids that can be left and gone back to.
 - Not built: the three endings, grafting, rot, the later story beats in `DESIGN.md`.
 - The automated tests use a phone-sized headless Chromium. `sound.py` measures levels but nobody has listened. Frame rate and behaviour on a real iPhone are not checked.

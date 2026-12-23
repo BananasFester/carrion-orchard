@@ -103,14 +103,14 @@ async def main():
         print('  chest ->', lab, await close_cards())
         await step(1.5)
         check('chest paid out', await ev('window.game.R.bag.c>0 && window.game.R.bag.gear.length>0'), await ev('JSON.stringify([window.game.R.bag.c, window.game.R.bag.gear.map(g=>g.name)])'))
-        await go_act('node'); await step(1)
+        await go_act('node'); await ev('window.game.hero.z -= 1.4'); await step(1)   # to where it stood, so that nothing lies out of reach
         check('harvest node', await ev('window.game.R.bag.t+window.game.R.bag.s+window.game.R.bag.b>0'), await ev('JSON.stringify(window.game.R.bag)'))
         e0 = await ev('window.game.R.enemies.length')
         sk = await ev('window.game.R.acts.findIndex(a=>a.kind==="grave"&&!a.used)'); await ev(f'window.game.R.acts[{sk}].loot={{c:[8,14],riser:"minion"}}')
         a = json.loads(await ev(f'JSON.stringify([window.game.R.acts[{sk}].x, window.game.R.acts[{sk}].z])'))
         await ev(f'window.game.warp({a[0]},{a[1]+1.2})'); await step(0.2); await tap('#act'); await step(1.9); await shot('grave')
         check('grave gives a riser', await ev('window.game.R.enemies.length') == e0+1)
-        await step(7)
+        await step(1); print('  cards', await close_cards()); await step(7)   # there may be a letter under it
         check('auto swing kills the riser', await ev('window.game.R.enemies.length') <= e0, f"carved {await ev('window.game.R.carved')}")
         print('  cards', await close_cards())
         # notes
@@ -129,7 +129,7 @@ async def main():
         await ev(f'window.game.warp({a[0]},{a[1]+1.5})'); await step(0.2); await tap('#act'); await step(3); await shot('chapel_key'); print('  cards', await close_cards())
         await step(2); print('  cards', await close_cards())
         check('chapel unlocked', await ev('window.game.G.save.unlocked.chapel'))
-        await pg.wait_for_timeout(1500); await step(0.3); print('  cards', await close_cards())
+        await step(1.6); print('  cards', await close_cards())   # the page that lay under it
         # get home
         bag = await ev('JSON.stringify([window.game.R.bag.t, window.game.R.bag.s, window.game.R.bag.b, window.game.R.bag.c, window.game.R.bag.gear.length])')
         before = await mats(); g0 = await ev('window.game.G.save.gear.length')

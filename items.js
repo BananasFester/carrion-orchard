@@ -1,5 +1,5 @@
 // Everything that is data: the save, gear, villagers, things you can build, notes.
-import {pick, rand, irand} from './core.js';
+import {pick, irand} from './core.js';
 import {learnedGives, mendSkills, pastDeeds} from './skills.js';
 
 /* ---------- what gear and skills can do ---------- */
@@ -114,7 +114,7 @@ export function gearLines(g) {
   for (const [k, v] of Object.entries(sum)) out.push(GIVES[k](v));
   return out;
 }
-const known = g => !!g && RARITY[g.rarity] && Array.isArray(g.perks) && (g.type === 'weapon' ? !!WEAPONS[g.base] : g.type === 'charm' ? !!CHARMS[g.base] : !!CLOTHES[g.base] && CLOTHES[g.base].slot === g.type);
+export const known = g => !!g && !!RARITY[g.rarity] && Array.isArray(g.perks) && (g.type === 'weapon' ? !!WEAPONS[g.base] : g.type === 'charm' ? !!CHARMS[g.base] : !!CLOTHES[g.base] && CLOTHES[g.base].slot === g.type);
 
 /* ---------- what kind of night it is ---------- */
 // One is drawn for every place after each raid, and told at the gate. sight: how far they see. carry: how far a noise goes.
@@ -263,24 +263,56 @@ export function freshSave() {
     roof: 'rust', found: {orchard: [], chapel: [], mill: []}, unlocked: {orchard: true, chapel: false, mill: false},
     notes: [], bossDead: false, raids: 0, talked: {}, seenHelp: false,
     omens: {orchard: 'none', chapel: 'none', mill: 'none'}, scenes: {}, told: {},   // tonight's weather, what stood where last time, and what has been explained
+    raid: null, at: 0,   // a raid that was left half way (kept.js), and when this was last written
   };
 }
 export const G = {save: freshSave()};
 const KEY = 'co-save2';
+// Whatever is missing, or not the kind of thing it should be, is taken from a fresh save. What a fresh save does not have is left alone
+function mend(base, v) {
+  if (Array.isArray(base)) return Array.isArray(v) ? v : base;
+  if (typeof base === 'number') return Number.isFinite(v) && v >= 0 ? v : base;
+  if (base === null) return v ?? null;
+  if (typeof base !== 'object') return typeof v === typeof base ? v : base;
+  const from = v && typeof v === 'object' && !Array.isArray(v) ? v : {}, out = {...from};
+  for (const k in base) out[k] = mend(base[k], from[k]);
+  return out;
+}
+export const ROOFS = ['rust', 'slate', 'moss', 'ash'];
 export function adopt(s) {
   if (!s || s.v !== 2) return false;
   const base = freshSave();
-  G.save = {...base, ...s, mats: {...base.mats, ...s.mats}, up: {...base.up, ...s.up}, found: {...base.found, ...s.found}, unlocked: {...base.unlocked, ...s.unlocked}, talked: {...s.talked}, worn: {...base.worn, ...s.worn}, omens: {...base.omens, ...s.omens}, scenes: {...s.scenes}, told: {...s.told}};
+  G.save = mend(base, s);
+  if (!ROOFS.includes(G.save.roof)) G.save.roof = base.roof;
   if (!s.omens && s.raids) drawOmens(G.save.omens);   // from before the nights differed
-  G.save.gear = (s.gear || []).filter(known);
+  G.save.gear = Array.isArray(s.gear) ? s.gear.filter(known) : [];
   if (!s.kit) { G.save.gear.unshift(eliasCoat()); G.save.kit = 1; }   // from before clothes could be worn
   if (s.xp === undefined) G.save.xp = pastDeeds(G.save);
   mendSkills(G.save);
-  G.save.layout = (s.layout || base.layout).filter(i => BUILD_BY_ID[i.t]);
+  G.save.layout = G.save.layout.filter(i => i && BUILD_BY_ID[i.t] && [i.x, i.z, i.r].every(Number.isFinite));
   for (const need of START_LAYOUT) if (need[0].startsWith('f_') && !G.save.layout.some(i => i.t === need[0])) G.save.layout.push({t: need[0], x: need[1], z: need[2], r: need[3]});
   return true;
 }
-export function persist() { try { localStorage.setItem(KEY, JSON.stringify(G.save)); } catch (e) {} }
+// Returns whether it worked: a private window, or a browser with its storage shut, keeps nothing
+export const keeping = {ok: true, raid() {}};   // raid: what to keep of a raid that is under way. kept.js fills it in
+export function persist() {
+  const raid = keeping.raid();
+  if (raid !== undefined) G.save.raid = raid;
+  return write();
+}
+export function write() {
+  const was = G.save.at;
+  G.save.at = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(G.save)); keeping.ok = true; } catch (e) { G.save.at = was; keeping.ok = false; }
+  return keeping.ok;
+}
+// has another tab of the game saved since this one did? Then that is the save to go on with
+export function newerSave() { try { return JSON.parse(localStorage.getItem(KEY)).at > G.save.at; } catch (e) { return false; } }
+// a copy to carry to another phone, and what is inside one: a save, or null
+export const copyOut = () => JSON.stringify({game: 'Carrion Orchard', saved: new Date().toISOString(), save: G.save});
+export function copyIn(text) {
+  try { const c = JSON.parse(text), s = c && c.save || c; return s && s.v === 2 && s.mats && Array.isArray(s.layout) ? s : null; } catch (e) { return null; }
+}
 export function loadSave(hot) {
   if (hot && adopt(hot)) return true;
   try {
@@ -323,6 +355,13 @@ export function trimStash() {   // over the limit the poorest spare pieces are s
     silver += sellGear(spare);
   }
   return silver;
+}
+export function takeHome(bag, worn) {   // what was carried is yours now. Returns the silver if the chest was too full for all of it
+  const s = G.save;
+  s.mats.t += bag.t; s.mats.s += bag.s; s.mats.b += bag.b; s.silver += bag.c; s.hearts += bag.h; s.tonics += bag.tonics;
+  s.gear.push(...bag.gear);
+  for (const {id} of SLOTS) setWorn(id, worn[id]);
+  return trimStash();
 }
 export function addGear(g) { G.save.gear.push(g); return trimStash(); }
 export function sellGear(g) {
@@ -374,4 +413,3 @@ export function stats(worn) {
     stubborn: has('stubborn') > 0,
   };
 }
-export const irandom = irand, random = rand;

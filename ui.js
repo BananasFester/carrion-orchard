@@ -49,7 +49,7 @@ export function redraw() {
   for (const [name, id] of Object.entries(PARTS)) { p[name] = $(id); p[name].textContent = ''; }
   p.sheet.className = 'sheet';
   render(p);
-  const box = $('pbody'), on = [...box.querySelectorAll('[aria-pressed=true]')].pop();
+  const box = $('pbody'), on = [...box.querySelectorAll('[aria-pressed=true]:not(.pick)')].pop();
   box.scrollTop = top;
   if (!on) return;
   const a = on.getBoundingClientRect(), b = box.getBoundingClientRect();   // keep what was tapped in sight when the details take up room

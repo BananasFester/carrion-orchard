@@ -1,34 +1,26 @@
-// The carver: model, carried weapon and walking.
-import {Actor, PROPS, scene, clamp, turn, pushOut} from './core.js';
-import {WEAPONS} from './items.js';
+// The carver: model, what it wears and holds, and walking.
+import {Actor, scene, clamp, turn, pushOut} from './core.js';
+import {clothe, arm} from './wardrobe.js';
 import {sfx} from './audio.js';
 
 // floor: which footstep to use. twist: extra turn on top of the heading, for the Reaping Turn
-export const hero = {actor: null, x: 0, z: 0, yaw: Math.PI, twist: 0, moving: false, sneak: false, weapon: null, floor: 'step', stride: 0};
+export const hero = {actor: null, x: 0, z: 0, yaw: Math.PI, twist: 0, moving: false, sneak: false, weapon: null, held: null, floor: 'step', stride: 0};
 
-export function spawnHero(x, z, yaw, weapon) {
+export function spawnHero(x, z, yaw, worn) {
   if (hero.actor) hero.actor.dispose();
   hero.actor = new Actor('hero', {height: 2.05});
-  Object.assign(hero, {x, z, yaw, twist: 0, moving: false, sneak: false, held: null, stride: 0});
+  Object.assign(hero, {x, z, yaw, twist: 0, moving: false, sneak: false, stride: 0});
   scene.add(hero.actor.group);
-  equip(weapon);
+  dress(worn);
   hero.actor.play('Idle', {part: 'lo', fade: 0});
   hero.actor.play('Idle', {part: 'up', fade: 0});
   place();
 }
-export function equip(weapon) {
-  hero.weapon = weapon;
-  const a = hero.actor;
-  if (!a) return;
-  const def = weapon ? WEAPONS[weapon.base] : WEAPONS.knives;
-  for (const n of ['Knife', 'Knife_Offhand']) { const o = a.root.getObjectByName(n); if (o) o.visible = !def.model; }
-  const hand = a.bone('handslotr');
-  if (hero.held) { hero.held.parent.remove(hero.held); hero.held = null; }
-  if (def.model && hand && PROPS[def.model]) {
-    hero.held = PROPS[def.model].clone(true);
-    hero.held.traverse(o => { o.userData.shared = true; });
-    hand.add(hero.held);
-  }
+export function dress(worn) {   // after every change of what is worn: {weapon, hood, coat, gloves, boots, charm}
+  hero.weapon = worn.weapon;
+  if (!hero.actor) return;
+  clothe(hero.actor, worn);
+  hero.held = arm(hero.actor, worn.weapon);
 }
 export function place() {
   hero.actor.group.position.set(hero.x, 0, hero.z);

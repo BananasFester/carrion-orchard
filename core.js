@@ -3,15 +3,24 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {prefs, calm} from './prefs.js';
 
-export {THREE};
+export {THREE, calm};
 export const V3 = THREE.Vector3;
 export const $ = id => document.getElementById(id);
-export const rand = (a, b) => a + Math.random() * (b - a);
+// Everything that lays out a raid is drawn from here. Given a number, the same lots are drawn again, so a raid can be left and gone back to
+let lots = Math.random;
+export function drawFrom(seed) { lots = seed === undefined ? Math.random : seeded(seed); }
+export const chance = () => lots();
+export const rand = (a, b) => a + lots() * (b - a);
 export const irand = (a, b) => Math.floor(rand(a, b + 1));
-export const pick = a => a[Math.floor(Math.random() * a.length)];
+export const pick = a => a[Math.floor(lots() * a.length)];
+export function shuffled(list) {
+  const l = list.slice();
+  for (let i = l.length - 1; i > 0; i--) { const j = irand(0, i); [l[i], l[j]] = [l[j], l[i]]; }
+  return l;
+}
 export const clamp = THREE.MathUtils.clamp;
-export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function turn(cur, to, k) {
   const d = Math.atan2(Math.sin(to - cur), Math.cos(to - cur));
   return cur + d * Math.min(1, k);
@@ -21,7 +30,8 @@ export function seeded(seed) { let s = seed % 2147483646 + 1; return () => (s = 
 /* ---------- renderer, camera, light ---------- */
 export const canvas = $('view');
 export const renderer = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: 'high-performance'});
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+export const sharpen = () => renderer.setPixelRatio(Math.min(prefs.sharp ? 2 : 1.25, window.devicePixelRatio || 1));
+sharpen();
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 export const scene = new THREE.Scene();
@@ -45,7 +55,7 @@ export function aim(tx, tz, dt, zoom = 1, snap = false) {
   view.at.x += (tx - view.at.x) * k;
   view.at.z += (tz - view.at.z) * k;
   view.zoom += (zoom - view.zoom) * (snap ? 1 : Math.min(1, dt * 5));
-  const d = view.base * view.zoom, s = calm ? 0 : view.shake;
+  const d = view.base * view.zoom, s = prefs.shake ? view.shake : 0;
   const sx = s > 0 ? rand(-s, s) : 0, sz = s > 0 ? rand(-s, s) : 0;
   camera.position.set(view.at.x + sx, Math.sin(PITCH) * d, view.at.z + Math.cos(PITCH) * d + sz);
   camera.lookAt(view.at.x + sx, 0.6, view.at.z + sz);
@@ -92,9 +102,9 @@ export function canvasTexture(size, draw, repeat) {
 export function groundTexture(look, repeat) {
   return canvasTexture(512, (g, S) => {
     g.fillStyle = look.base; g.fillRect(0, 0, S, S);
-    const wrap = fn => { const x = Math.random() * S, y = Math.random() * S; for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) fn(x + ox, y + oy); };
+    const wrap = fn => { const x = lots() * S, y = lots() * S; for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) fn(x + ox, y + oy); };
     for (let i = 0; i < 380; i++) {
-      const r = rand(8, 44), c = Math.random() < 0.55 ? look.dark : look.light, a = rand(0.04, 0.11);
+      const r = rand(8, 44), c = lots() < 0.55 ? look.dark : look.light, a = rand(0.04, 0.11);
       wrap((x, y) => { g.fillStyle = `rgba(${c},${a})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); });
     }
     if (look.tiles) {
@@ -104,10 +114,10 @@ export function groundTexture(look, repeat) {
         g.strokeRect(c * step + (r % 2 ? step / 2 : 0) + rand(-3, 3), r * step + rand(-3, 3), step, step);
       }
     }
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(212,196,165,${rand(0.06, 0.22)})`; g.fillRect(Math.random() * S, Math.random() * S, rand(1, 3), rand(1, 3)); }
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(212,196,165,${rand(0.06, 0.22)})`; g.fillRect(lots() * S, lots() * S, rand(1, 3), rand(1, 3)); }
     g.strokeStyle = look.tuft; g.lineWidth = 1.2;
     for (let i = 0; i < (look.tufts ?? 180); i++) {
-      const x = Math.random() * S, y = Math.random() * S;
+      const x = lots() * S, y = lots() * S;
       for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x + k * 2, y); g.lineTo(x + k * 2 + rand(-6, 6), y - rand(4, 12)); g.stroke(); }
     }
   }, repeat);
@@ -310,6 +320,8 @@ export class Actor {
     this.mixer.stopAllAction();
     if (this.mat) this.mat.dispose();
     for (const s of this.extras) s.material.dispose();
+    if (this.body) { this.body.geometry.dispose(); this.body.material.dispose(); }   // clothes, cut for this one alone: wardrobe.js
+    if (this.flame) this.flame.material.dispose();
     this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); });   // each copy owns a bone texture
   }
 }

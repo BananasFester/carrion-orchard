@@ -1,8 +1,8 @@
 // Music, ambience and sound effects. Every sound is a recording or a sampled instrument: tools/audio/ makes them.
 //   out <- effects
 //       <- ambience (the wind, the water)
-//       <- drums (fades in while something awake is close)
-//       <- dread (a heart and a breath, louder the more the place has noticed you)
+//       <- fray <- drums (fades in while something awake is close)
+//               <- dread (a heart and a breath, louder the more the place has noticed you)
 //       <- duck <- calm <- music
 // and out goes through a limiter, so a crowded fight cannot distort
 const STORE = 'co-sound';
@@ -36,7 +36,7 @@ const keep = () => { try { localStorage.setItem(STORE, JSON.stringify({music: so
 
 export const ear = {x: 0, z: 0};   // where the listener stands
 let ctx = null, node = {}, clips = {}, loops = {}, lastAt = {}, voices = 0;
-let where = 'village', boss = false, danger = 0, air = null, drums = null, farAt = 0, stage = 0, heart = null;
+let where = 'village', boss = false, danger = 0, stopped = false, air = null, drums = null, farAt = 0, stage = 0, heart = null;
 const music = {el: null, now: null, last: null, restUntil: 0, failed: false, changing: 0};
 export const heard = {};   // how often each sound has played, for the tests
 
@@ -58,8 +58,10 @@ export function audioInit() {   // safe to call from any tap: phones only allow 
       node.out = gain(limiter(), sound.muted ? 0 : 1);
       node.effects = gain(node.out);
       node.air = gain(node.out, 0);
-      node.drums = gain(node.out, 0);
-      node.dread = gain(node.out, 0);
+      node.fray = gain(node.out, stopped ? 0 : 1);
+      node.fires = gain(node.effects, stopped ? 0 : 1);
+      node.drums = gain(node.fray, 0);
+      node.dread = gain(node.fray, 0);
       node.duck = gain(node.out);
       node.calm = gain(node.duck);
       node.music = gain(node.calm);
@@ -158,7 +160,7 @@ export function hold(name, {at, vol = 1} = {}) {
   let over = false, src = null, g = null;
   if (ctx && !sound.muted) loadLoop(name).then(buf => {
     if (over || !buf || !awake()) return;
-    g = gain(node.effects, 0);
+    g = gain(node.fires, 0);
     src = startLoop(buf, name, g);
     const d = at ? Math.hypot(at.x - ear.x, at.z - ear.z) : 0;
     ease(g, vol / (1 + (d / 8) ** 2), 0.3);
@@ -223,6 +225,11 @@ export function bossMusic(on) {
 }
 export function hushMusic() { boss = false; danger = 0; if (ctx) change(null, 1.6); }   // you fell: nothing until the next place
 export function fightNear(on) { danger = on ? 1 : 0; }
+export function holdBreath(on) {   // while the game is paused the drums, the heartbeat and the fires are still. The wind and the music go on
+  if (stopped === on) return;
+  stopped = on;
+  if (ctx) for (const n of [node.fray, node.fires]) ease(n, on ? 0 : 1, on ? 0.4 : 0.8);
+}
 // 0 to 3: how far the place has noticed you. The music gives way to a heartbeat
 export async function dread(level) {
   stage = level;
@@ -298,7 +305,7 @@ export const soundState = () => ({
   state: ctx ? ctx.state : 'none', ready: !!sound.ready, names: Object.keys(clips).length, clips: Object.values(clips).reduce((n, l) => n + l.length, 0),
   missing: Object.keys(LEVEL).filter(n => !clips[n] || !clips[n].length), unused: Object.keys(clips).filter(n => !LEVEL[n]),
   now: music.now, time: music.el ? music.el.currentTime : 0, paused: !music.el || music.el.paused, src: music.el ? music.el.src : '',
-  fade: node.fade ? node.fade.gain.value : 0, volume: node.music ? node.music.gain.value : 0, where, boss, air: air && air.src ? air.name : null, drums: !!(drums && drums.src), dread: heart && heart.src ? stage : 0, tension, voices, resting: !music.now, heard: {...heard},
+  fade: node.fade ? node.fade.gain.value : 0, volume: node.music ? node.music.gain.value : 0, where, boss, air: air && air.src ? air.name : null, drums: !!(drums && drums.src), dread: heart && heart.src ? stage : 0, fray: node.fray ? node.fray.gain.value : 0, tension, voices, resting: !music.now, heard: {...heard},
 });
 export const skipToEnd = () => { music.el.currentTime = Math.max(0, music.el.duration - 0.3); };
 export const endRest = () => { music.restUntil = 0; };

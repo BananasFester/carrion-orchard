@@ -183,7 +183,7 @@ export function enterVillage(spawn) {
   for (const it of G.save.layout) addItem(it);
   buildFolk();
   const at = spawn === 'gate' ? {x: 0, z: -12.5, yaw: 0} : spawn === 'title' ? {x: 0.5, z: 3.5, yaw: 0.2} : {x: 0, z: 6, yaw: Math.PI};
-  spawnHero(at.x, at.z, at.yaw, wornGear().weapon);
+  spawnHero(at.x, at.z, at.yaw, wornGear());
   hero.floor = 'step';
   build.on = false; build.ghost = null; build.sel = -1;
   renderer.toneMappingExposure = 1.42;   // home is easier on the eyes than the orchard
