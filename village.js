@@ -300,8 +300,9 @@ const AFFORD = () => {
   for (const [id, f] of Object.entries(FOLK)) if (f.up) { const c = f.up.costs[G.save.up[id]]; out[id] = !!c && canPay(c); }
   return out;
 };
+const meets = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
 function drawTags() {
-  const box = $('tags'), can = AFFORD();
+  const box = $('tags'), can = AFFORD(), title = $('title');
   for (const f of folk) {
     if (!f.tag) { f.tag = document.createElement('div'); f.tag.className = 'tag'; box.appendChild(f.tag); }
     const p = toScreen(f.x, f.def.height + 0.75, f.z);
@@ -313,6 +314,9 @@ function drawTags() {
     f.tag.style.left = p.x + 'px';
     f.tag.style.top = p.y + 'px';
   }
+  // on the title, a name that would run through the words stays away
+  const words = title.hidden ? [] : [...title.firstElementChild.children].map(e => e.getBoundingClientRect());
+  for (const f of folk) f.tag.style.visibility = words.some(b => meets(f.tag.getBoundingClientRect(), b)) ? 'hidden' : '';
 }
 
 /* ---------- building ---------- */

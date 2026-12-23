@@ -44,7 +44,7 @@ HELP = '''(async()=>{ const g=window.game, R=g.R, H=g.hero, D=await import('./de
       for (let i=0;i<4;i++) { const l=R.acts.filter(a=>!a.used&&a.kind!=='exit'), a=l[Math.floor(Math.random()*l.length)]; if (!a) break; if (a.kind==='crypt') R.bag.keys.push('crypt'); g.warp(a.x+(Math.random()-0.5),a.z+1); R.guard=9; g.step(0.1); K.cards(true); g.act(); g.step(a.time*1.3+Math.random()*2); K.cards(true); }
       if (Math.random()<0.5) { const l=R.enemies.filter(e=>!D.awake(e)), e=l[Math.floor(Math.random()*l.length)]; if (e) { g.warp(e.x,e.z+1.5); R.guard=9; for (let i=Math.random()*90;i>=0;i--) { g.step(1/30); K.cards(); } } }
       if (Math.random()<0.35) { const e=R.enemies.find(e=>e.name&&!D.buried(e)); if (e) { hurtEnemy(e,1e6,0,1,false); g.step(Math.random()*2); } }
-      K.cards(true); do { g.step(1/30); K.cards(); } while (R.hitStop>0);
+      K.cards(true); do { g.step(1/30); K.cards(); } while (R.hitStop>0||(!R.over&&R.letters.length&&R.letters[0].now&&R.letters[0].t<0.002));   // not in the very step a page opens: that has a check of its own
       R.hp=Math.max(1,R.st.maxHp*Math.random()); if (Math.random()<0.4) R.arts.cd.spin=Math.random()*9; },
   }; return true })()'''
 
@@ -103,6 +103,12 @@ async def ends(p):
         const kept = !!s().raid; R.guard = 0; R.st.stubborn = false; for (let i = 0; i < 400 && !R.over; i++) { R.hp = 0.5; R.guard = 0; const e = K.D.makeEnemy('minion', g.hero.x, g.hero.z + 1.2, {}); e.state = 'chase'; e.cd = 0; g.step(0.2); }
         return [kept, R.over, s().raid, s().mats.s - s0, s().raids - n]; }''')
     check('falling is final from the moment it happens', r == [True, True, None, 0, 1], str(r))
+    # a page that is just about to open does so on the way back in, or a little later
+    r = await ev('''() => { const g = window.game, R = g.R, card = document.getElementById('card'), out = [];
+        for (const t of [0.0005, 0.5]) { g.village(); g.G.save.notes = []; g.go('orchard', {walker: null}); g.step(0.5); R.letters.push({id: 'cart', t, now: true}); g.title(); document.getElementById('enter').click(); const at = !card.hidden; g.step(1);
+          out.push([at, !card.hidden, g.G.save.notes.join(), R.letters.length]); K.cards(); }
+        return out; }''')
+    check('a page that was about to open is not lost', r == [[True, True, 'cart', 0], [False, True, 'cart', 0]], str(r))
     # the moment it is put away counts, to the step
     await ev('window.game.step(4); window.game.village(); window.game.go("chapel", {grown: 0}); window.game.step(0.5)')
     r = await ev('''() => { const g = window.game, R = g.R, away = v => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => v}); document.dispatchEvent(new Event('visibilitychange')); };

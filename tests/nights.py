@@ -143,7 +143,8 @@ async def hunted(p):
     r = await ev('(()=>{' + state + '''T.ring(); g.warp(0,20); const N=R.night, t0=N.stage; N.stir=50; g.step(0.1); const one=[N.stage,R.enemies.length,document.getElementById('stir').textContent]; N.stir=110; g.step(0.1); return [t0,...one,N.stage]})()''')
     check('noise and time wake the place, a step at a time', r == [0, 1, 0, 'It is listening', 2], str(r))
     r = await ev('(()=>{' + state + '''const N=R.night, seen=[], had=new Set(); let most=0, chased=0; for (let i=0;i<120*30;i++) { R.swingCd=1e9; R.hp=1e5; const at=new Set(R.enemies); g.step(1/30); for (const e of R.enemies) if (!at.has(e)&&!had.has(e)) { had.add(e); seen.push([e.kind,e.state,T.C.inView(e.x,e.z,0.5)]); } most=Math.max(most,R.enemies.filter(e=>e.hunter).length); if (R.enemies.some(e=>e.hunter&&['chase','windup'].includes(e.state))) chased++; } return [N.sent,most,seen,chased]})()''')
-    check('then something comes looking for you', r[0] >= 1 and len(r[2]) >= 1 and r[3] > 0, f'{r[0]} parties: ' + ' '.join(k for k, _, _ in r[2]))
+    # scarecrows alone may stand there for good: the carver looks the same way all the time
+    check('then something comes looking for you', r[0] >= 1 and len(r[2]) >= 1 and (r[3] > 0 or all(k == 'husk' for k, _, _ in r[2])), f'{r[0]} parties: ' + ' '.join(k for k, _, _ in r[2]))
     check('never out of thin air in front of you', not any(v for _, _, v in r[2]), str(r[2]))
     check('and never a swarm', r[1] <= 3, str(r[1]))
     r = await ev('(()=>{' + state + '''T.ring(); g.warp(R.exit.x,R.exit.z); R.wentOut=true; g.act(); const calm=R.action.time; R.action=null; R.night.stage=2; g.act(); const t=R.action.time; R.action=null; const e=T.put('minion',H.x,H.z-1.3); T.only(e,'swipe'); T.until(()=>e.state==='windup',4); g.act(); const began=!!R.action; g.step(0.7); return [calm,Math.round(t*10)/10,began,!R.action&&!R.over]})()''')

@@ -153,6 +153,18 @@ async def options(p):
             if r['wide'] > 0 or r['off'] or not r['foot'] or r['page'] or r['top'] < 0: odd.append((w, page, r))
             if page != 'main': await pg.tap('#m-back')
     check('every page of the menu fits on every screen', not odd, str(odd))
+    # on the title nobody's name runs through the words, and upright the names are there as ever
+    if not await ev('document.getElementById("panel").hidden'): await pg.tap('#pclose')
+    odd, names = [], {}
+    for w, h in ((390, 750), (320, 568), (844, 390)):
+        await pg.set_viewport_size({'width': w, 'height': h}); await pg.wait_for_timeout(150); await ev('window.game.title(); window.game.step(0.3); window.game.render()')   # the game hears of the new size a moment later
+        names[w], through = await ev('''() => { const words = [...document.querySelectorAll('#title h1, #title p, #title li, #title button:not([hidden])')].flatMap(e => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()]; });
+          const tags = [...document.querySelectorAll('.tag:not([hidden])')].filter(t => getComputedStyle(t).visibility === 'visible'), on = t => { const a = t.getBoundingClientRect(); return words.some(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0); };
+          return [tags.length, tags.filter(on).map(t => t.textContent)]; }''')
+        odd += [f'{w}: {n}' for n in through]; await pg.screenshot(path=f'{SHOTS}/title_{w}.png')
+    check('no name runs through the words on the title', not odd and names[390] > 1, f'{odd} {names}')
+    await ev('window.game.village(); window.game.title(); window.game.step(0.2)'); gone = '() => [...document.querySelectorAll(".tag:not([hidden])")].filter(t => getComputedStyle(t).visibility !== "visible").length'
+    away = await ev(gone); await pg.tap('#enter'); await ev('window.game.step(0.2)'); check('and they are back in the village', away > 0 and await ev(gone) == 0 and await ev('window.game.mode()') == 'village', f'{away} kept away')
     report(errs); await b.close()
 
 async def copies(p):
