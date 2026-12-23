@@ -2,6 +2,7 @@
 //   out <- effects
 //       <- ambience (the wind, the water)
 //       <- drums (fades in while something awake is close)
+//       <- dread (a heart and a breath, louder the more the place has noticed you)
 //       <- duck <- calm <- music
 // and out goes through a limiter, so a crowded fight cannot distort
 const STORE = 'co-sound';
@@ -12,7 +13,7 @@ const SCENES = {
   chapel: {music: ['nave'], air: 'hollow', level: 1, far: ['timber', 'knocks', 'timber', 'raven', 'toll'], every: [14, 32]},
   mill: {music: ['wheel'], air: 'water', level: 0.9, far: ['timber', 'raven', 'elk', 'crow', 'fox'], every: [12, 28]},
 };
-const TURN = {wind: 24, hollow: 20, water: 16, hearth: 20, fire: 6, fight: 16};   // seconds before each loop repeats
+const TURN = {wind: 24, hollow: 20, water: 16, hearth: 20, fire: 6, fight: 16, dread: 16};   // seconds before each loop repeats
 // name: [loudness, shortest gap in ms, how far the pitch may wander, seconds to hold the music down]
 const LEVEL = {
   swing: [0.3, 60, 0.07], heave: [0.42, 80, 0.06], hit: [0.5, 45, 0.08], carve: [0.75, 60, 0.07], crack: [0.45, 70, 0.1], lunge: [0.45, 80, 0.06], hurt: [0.85, 110, 0.05],
@@ -22,6 +23,7 @@ const LEVEL = {
   mine: [0.42, 100, 0.07], snap: [0.5, 100, 0.05], rubble: [0.5, 100, 0.06], place: [0.5, 100, 0.05], apart: [0.45, 100, 0.05], thud: [0.95, 120, 0.05], knock: [0.6, 300, 0.02], anvil: [0.3, 200, 0.04],
   rise: [0.5, 260, 0.07], notice: [0.42, 260, 0.08], groan: [0.36, 200, 0.1], snarl: [0.38, 200, 0.08], roar: [0.7, 400, 0.05], moan: [0.32, 140, 0.1], cast: [0.36, 150, 0.06], bolt: [0.42, 70, 0.08],
   scream: [0.6, 900, 0.03], miller: [0.9, 900, 0.02, 3],
+  creak: [0.4, 500, 0.08], scratch: [0.4, 700, 0.1], burrow: [0.55, 220, 0.09], howl: [0.55, 4000, 0.05], stir: [0.7, 900, 0, 4], hunted: [0.8, 900, 0, 5], awake: [0.9, 900, 0, 6],
   spin: [0.65, 100, 0.03], splinter: [0.6, 100, 0.04], flare: [0.6, 100, 0.03], oil: [0.65, 100, 0.03], hands: [0.75, 100, 0.03], ward: [0.55, 100, 0.03], block: [0.55, 70, 0.08], shatter: [0.5, 100, 0.05],
   crow: [0.15, 0, 0.04], raven: [0.13, 0, 0.05], fox: [0.11, 0, 0.05], elk: [0.11, 0, 0.05], timber: [0.13, 0, 0.1], knocks: [0.2, 0, 0.03],
   find1: [0.4, 200, 0, 1.4], find2: [0.45, 200, 0, 2.2], find3: [0.6, 200, 0, 5], level: [0.6, 500, 0, 4], learn: [0.5, 200, 0, 2.2], ready: [0.13, 100, 0], discover: [0.55, 500, 0, 5], home: [0.6, 500, 0, 7],
@@ -34,7 +36,7 @@ const keep = () => { try { localStorage.setItem(STORE, JSON.stringify({music: so
 
 export const ear = {x: 0, z: 0};   // where the listener stands
 let ctx = null, node = {}, clips = {}, loops = {}, lastAt = {}, voices = 0;
-let where = 'village', boss = false, danger = 0, air = null, drums = null, farAt = 0;
+let where = 'village', boss = false, danger = 0, air = null, drums = null, farAt = 0, stage = 0, heart = null;
 const music = {el: null, now: null, last: null, restUntil: 0, failed: false, changing: 0};
 export const heard = {};   // how often each sound has played, for the tests
 
@@ -57,6 +59,7 @@ export function audioInit() {   // safe to call from any tap: phones only allow 
       node.effects = gain(node.out);
       node.air = gain(node.out, 0);
       node.drums = gain(node.out, 0);
+      node.dread = gain(node.out, 0);
       node.duck = gain(node.out);
       node.calm = gain(node.duck);
       node.music = gain(node.calm);
@@ -220,6 +223,17 @@ export function bossMusic(on) {
 }
 export function hushMusic() { boss = false; danger = 0; if (ctx) change(null, 1.6); }   // you fell: nothing until the next place
 export function fightNear(on) { danger = on ? 1 : 0; }
+// 0 to 3: how far the place has noticed you. The music gives way to a heartbeat
+export async function dread(level) {
+  stage = level;
+  if (!ctx || !sound.ready) return;
+  ease(node.dread, [0, 0.35, 0.7, 1][level] * sound.effects ** 2 * 0.6, level ? 5 : 2);
+  if (level && !heart) {
+    const mine = heart = {}, buf = await loadLoop('dread');
+    if (heart !== mine) return;
+    if (buf) { mine.src = startLoop(buf, 'dread', node.dread); heard.dread = (heard.dread || 0) + 1; }
+  } else if (!level && heart) { const old = heart; heart = null; if (old.src) old.src.stop(ctx.currentTime + 2.5); }
+}
 async function breathe() {   // swap the ambience for this place
   const name = SCENES[where].air;
   if (!ctx || !sound.ready || (air && air.name === name)) return;
@@ -238,6 +252,7 @@ function levels() {
   ease(node.out, sound.muted ? 0 : 1, 0.05);
   ease(node.effects, sound.effects ** 2, 0.05);
   ease(node.air, sound.effects ** 2 * 0.55, 0.05);
+  ease(node.dread, [0, 0.35, 0.7, 1][stage] * sound.effects ** 2 * 0.6, 0.05);
   ease(node.music, sound.music ** 2, 0.05);
   if (!music.el) return;
   if (allowed()) { if (music.now && music.el.paused && !music.el.ended) play(); } else if (!music.el.paused) music.el.pause();
@@ -261,13 +276,14 @@ async function tick() {
   if (want !== tension && sound.ready) {
     tension = want;
     ease(node.drums, want * sound.effects ** 2 * 0.5, want ? 0.7 : 3.5);
-    ease(node.calm, want ? 0.35 : 1, want ? 0.6 : 4);
+    ease(node.calm, want ? 0.35 : [1, 0.85, 0.65, 0.5][stage], want ? 0.6 : 4);
     if (want && !drums) {
       drums = {};
       const buf = await loadLoop('fight');
       if (buf) { drums.src = startLoop(buf, 'fight', node.drums); heard.fight = (heard.fight || 0) + 1; } else drums = null;
     } else if (!want) setTimeout(() => { if (!tension && drums && drums.src) { drums.src.stop(); drums = null; } }, 5000);
   }
+  if (stage && !heart && sound.ready) dread(stage);   // the sounds were still loading when the place woke
   // something far off, now and then
   if (now > farAt && sound.ready && !danger && !boss) {
     const s = SCENES[where];
@@ -282,7 +298,7 @@ export const soundState = () => ({
   state: ctx ? ctx.state : 'none', ready: !!sound.ready, names: Object.keys(clips).length, clips: Object.values(clips).reduce((n, l) => n + l.length, 0),
   missing: Object.keys(LEVEL).filter(n => !clips[n] || !clips[n].length), unused: Object.keys(clips).filter(n => !LEVEL[n]),
   now: music.now, time: music.el ? music.el.currentTime : 0, paused: !music.el || music.el.paused, src: music.el ? music.el.src : '',
-  fade: node.fade ? node.fade.gain.value : 0, volume: node.music ? node.music.gain.value : 0, where, boss, air: air && air.src ? air.name : null, drums: !!(drums && drums.src), tension, voices, resting: !music.now, heard: {...heard},
+  fade: node.fade ? node.fade.gain.value : 0, volume: node.music ? node.music.gain.value : 0, where, boss, air: air && air.src ? air.name : null, drums: !!(drums && drums.src), dread: heart && heart.src ? stage : 0, tension, voices, resting: !music.now, heard: {...heard},
 });
 export const skipToEnd = () => { music.el.currentTime = Math.max(0, music.el.duration - 0.3); };
 export const endRest = () => { music.restUntil = 0; };

@@ -1,26 +1,18 @@
 // A raid: walk a hand-made place, open things, fight what guards them, get home.
-import {renderer, THREE, V3, $, rand, irand, pick, clamp, turn, seeded, scene, camera, Actor, PROPS, MATS, TEX, prop, bakeStatic, disposeTree,
-  glow, blob, groundTexture, lightPool, lamp, aim, shake, say, spray, stain, slash, streak, clearFx, pushOut, toScreen} from './core.js';
-import {G, SLOTS, persist, stats, wornGear, setWorn, trimStash, rollGear, makeGear, RARITY, WEAPONS, NOTES, MAT_NAMES, MAT_COLOR} from './items.js';
+import {renderer, THREE, V3, rand, irand, pick, clamp, seeded, scene, weather, Actor, TEX, prop, bakeStatic, disposeTree,
+  glow, groundTexture, lightPool, lamp, aim, shake, say, spray, stain, slash, streak, clearFx, pushOut} from './core.js';
+import {G, SLOTS, persist, stats, wornGear, setWorn, trimStash, rollGear, makeGear, drawOmens, RARITY, WEAPONS, NOTES, MAT_NAMES} from './items.js';
 import {gainXp, levelOf} from './skills.js';
 import * as Arts from './abilities.js';
-import {sfx, soundscape, bossMusic, hushMusic, fightNear} from './audio.js';
+import {makeEnemy, updateEnemy, showEnemy, putAway, dropTele, endTele, survey, awake, buried, unaware, hittable, girth, notice, noise, flinch, willRise, lieDown} from './dead.js';
+import {tonight, stir, updateNight} from './night.js';
+import {sfx, soundscape, bossMusic, hushMusic, fightNear, dread} from './audio.js';
 import {hero, spawnHero, walk, locomotion, place, confine, equip} from './hero.js';
 import {AREAS} from './areas.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const R = {on: false, events: {banner() {}, note() {}, gear() {}, level() {}, end() {}}};
+export const R = {on: false, events: {banner() {}, note() {}, gear() {}, level() {}, end() {}, once() {}}};
 
-/* ---------- what walks here ---------- */
-// xp: what it teaches you. voice: how it sounds idling, and cry: when it goes for you (sound, pitch)
-const KIND = {
-  minion: {model: 'minion', tint: '#bfb49c', height: 1.95, hp: 3, speed: 2.7, sight: 7.5, walk: 'Walking_D_Skeletons', ref: 1.5, atk: 'Unarmed_Melee_Attack_Punch_A', type: 'arc', windup: 0.55, reach: 1.6, dmg: 11, cd: 0.9, bone: 1, weight: 1, xp: 4, voice: ['groan', 1], cry: ['groan', 1.15]},
-  runner: {model: 'runner', tint: '#93a276', height: 1.9, hp: 2.6, speed: 3.9, sight: 8.5, walk: 'Running_C', ref: 4.2, atk: '1H_Melee_Attack_Stab', type: 'dash', windup: 0.55, reach: 3.8, dmg: 12, cd: 1.6, bone: 1, weight: 1, xp: 5, voice: ['snarl', 0.8], cry: ['snarl', 1.05]},
-  brute:  {model: 'brute', tint: '#a07c6c', height: 2.95, hp: 17, speed: 2.1, sight: 7.5, walk: 'Walking_D_Skeletons', ref: 1.9, atk: '2H_Melee_Attack_Chop', type: 'slam', windup: 0.95, reach: 2.7, radius: 2.3, dmg: 28, cd: 1.3, bone: 5, weight: 3, heart: 1, xp: 20, voice: ['groan', 0.68], cry: ['roar', 1]},
-  caster: {model: 'caster', tint: '#948fc4', height: 2.05, hp: 3.2, speed: 2.4, sight: 9.5, walk: 'Walking_D_Skeletons', ref: 1.5, atk: 'Spellcast_Shoot', type: 'orb', windup: 0.8, reach: 8.5, dmg: 13, cd: 2.3, bone: 2, weight: 1, xp: 7, voice: ['groan', 1.3], cry: ['cast', 1]},
-  miller: {model: 'brute', tint: '#6f93a0', height: 4.1, hp: 100, speed: 2.4, sight: 12, walk: 'Walking_D_Skeletons', ref: 2.4, atk: '2H_Melee_Attack_Chop', type: 'boss', windup: 1.05, reach: 3.4, radius: 3.3, dmg: 32, cd: 1.0, bone: 14, weight: 8, xp: 150, voice: ['groan', 0.5], cry: ['roar', 0.72]},
-};
-const TIER = [{hp: 1, dmg: 1, xp: 1}, {hp: 1.45, dmg: 1.4, xp: 1.5}, {hp: 1.8, dmg: 1.5, xp: 2}];
 const LIMBS = ['ArmLeft', 'ArmRight', 'Head', 'LegLeft', 'LegRight'];
 
 /* ---------- building the place ---------- */
@@ -148,7 +140,7 @@ function builder(area) {
     },
     scatter(name, x, z, s, ry) { if (!near(x, z, 0.3)) statics.push({n: name, x, z, s, ry}); },
     wild(x, z, s) {
-      if (near(x, z, 2.2) || Math.hypot(x - area.start.x, z - area.start.z) < 7 || R.pois.some(p => Math.hypot(p.x - x, p.z - z) < p.r)) return;
+      if (near(x, z, 2.2) || Math.hypot(x - R.door.x, z - R.door.z) < 7 || R.pois.some(p => Math.hypot(p.x - x, p.z - z) < p.r)) return;
       trees[irand(0, 3)].push({x, z, s, ry: rand(0, 6.3)});
       solid({x, z, r: 0.45 * s});
     },
@@ -208,14 +200,15 @@ function builder(area) {
       solid({x, z, hw: w * 0.43, hd: d * 0.43, a: 0, water: true});
     },
     light(x, y, z, {i = 10, size = 2, c} = {}) { spot(x, y, z, i, size, c); },
-    exit(x, z) {
+    exit() {
+      const x = R.door.x + R.door.out[0], z = R.door.z + R.door.out[1], [px, pz] = R.door.post || [2.1, 0];
       R.exit = {x, z};
-      const post = object('h-post_lantern', x + 2.1, z, 1.1, 3.6);
-      solid({x: x + 2.1, z, r: 0.25});
+      object('h-post_lantern', x + px, z + pz, 1.1, 3.6);
+      solid({x: x + px, z: z + pz, r: 0.25});
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({color: '#e9a13c', transparent: true, opacity: 0.55, depthWrite: false}));
       ring.position.set(x, 0.06, z);
       root.add(ring);
-      spot(x + 1.6, 2.6, z - 0.6, 18, 3.2);
+      spot(x + px * 0.76, 2.6, z + pz - 0.6, 18, 3.2);
       act({kind: 'exit', x, z, reach: 2.2, label: 'Head home', time: 1.1});
     },
     poi(id, name, x, z, r) { R.pois.push({id, name, x, z, r, seen: false}); },
@@ -291,6 +284,22 @@ function builder(area) {
       act({kind: 'crypt', x, z: z + 4.1, reach: 2.6, label: 'Open crypt', time: 1.6, spec});
     },
     enemy(kind, x, z, o = {}) { R.pending.push({kind, x, z, o}); },
+    // one of several arrangements, all laid out by hand. Never the one that stood here last time
+    oneOf(place, list) {
+      const N = R.night, was = N.was[place];
+      let i = N.force[place];
+      if (i === undefined) do i = irand(0, list.length - 1); while (i === was && list.length > 1);
+      N.scenes[place] = i;
+      list[i]();
+    },
+    // so many of a longer list
+    some(n, list) { for (const f of list.slice().sort(() => Math.random() - 0.5).slice(0, n)) f(); },
+    // what lies in a grave or a coffin tonight. If it knocks, somebody is in there with better things
+    lot(loot) {
+      const x = Math.random();
+      if (x < 0.42) return {...loot, c: [(loot.c ? loot.c[0] : 4) + 6, (loot.c ? loot.c[1] : 8) + 10], ...(Math.random() < 0.35 ? {gear: R.area.tier} : {}), riser: Math.random() < 0.3 ? 'runner' : 'minion'};
+      return x < 0.86 ? loot : {b: [1, 2]};
+    },
     boss(x, z, spec) {
       if (G.save.bossDead) { R.pending.push({kind: 'brute', x, z, o: {state: 'guard', name: 'What is left of him'}}); A.chest(x + 3, z - 3, 0, {gear: 2, h: 1, c: [30, 50]}); return; }
       R.pending.push({kind: 'miller', x, z, o: {state: 'guard', face: 0, name: 'The Miller', spec}});
@@ -315,20 +324,25 @@ function builder(area) {
 }
 
 /* ---------- start and stop ---------- */
-export function startRaid(id) {
+export function startRaid(id, force) {
   stopRaid();
   const area = AREAS[id];
-  const worn = wornGear(), st = stats(worn);
+  const worn = wornGear(), st = stats(worn), night = tonight(id, area, st, force);
+  const doors = area.doors || [{...area.start, out: [0, 1.5], yaw: Math.PI}];
+  let door = night.force.door ?? (night.first ? 0 : irand(0, doors.length - 1));
+  if (night.force.door === undefined && doors.length > 1 && door === night.was.door) door = (door + 1) % doors.length;   // never in by the same way twice running
+  night.scenes.door = door;
   Object.assign(R, {
-    on: true, id, area, root: new THREE.Group(), colliders: [], acts: [], pois: [], lights: [], ripples: [], props: [], pending: [],
+    on: true, id, area, night, door: doors[door], told: false, root: new THREE.Group(), colliders: [], acts: [], pois: [], lights: [], ripples: [], props: [], pending: [],
     enemies: [], corpses: [], gibs: [], pickups: [], orbs: [], teles: [], opening: [], rising: [], textures: [], paved: [], exit: null,
     st, worn, brought: {...worn}, hp: st.maxHp, charges: st.charges, recharge: 0, swing: null, swingCd: 0, lunge: null, unhurt: 9, hurtGlow: 0, alt: 0,
     arts: Arts.fresh(), spared: false, guard: 0, xp0: G.save.xp,
     bag: {t: 0, s: 0, b: 0, c: 0, h: 0, tonics: 0, gear: [], notes: [], keys: []},
-    free: st.tonics, action: null, t: 0, wentOut: false, over: false, result: null, carved: 0, newPlaces: [], saidFull: false, mapT: 0, hitStop: 0,
+    free: st.tonics, action: null, t: 0, wentOut: false, over: false, result: null, carved: 0, newPlaces: [], letters: [], saidFull: false, mapT: 0, hitStop: 0,
   });
   scene.add(R.root);
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.12 * (night.omen.bright || 1);
+  weather(night.omen.haze, night.omen.color);
   const size = area.bounds, cx = (size.x0 + size.x1) / 2, cz = (size.z0 + size.z1) / 2;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(size.x1 - size.x0 + 50, size.z1 - size.z0 + 50).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({map: groundTexture(area.look, [10, 11])}));
   ground.position.set(cx, 0, cz);
@@ -339,9 +353,11 @@ export function startRaid(id) {
   const A = builder(area);
   area.build(A);
   A.finish();
-  spawnHero(area.start.x, area.start.z, Math.PI, worn.weapon);
-  for (const p of R.pending) makeEnemy(p.kind, p.x, p.z, p.o);
+  spawnHero(R.door.x, R.door.z, R.door.yaw, worn.weapon);
   R.bounds = {x0: size.x0, x1: size.x1, z0: size.z0, z1: size.z1};
+  survey();
+  walkers(area);
+  for (const p of R.pending) if (Math.hypot(p.x - hero.x, p.z - hero.z) > 7) makeEnemy(p.kind, p.x, p.z, p.o);   // nothing waits right at the lantern
   R.cell = 2;
   R.fw = Math.ceil((size.x1 - size.x0) / R.cell);
   R.fh = Math.ceil((size.z1 - size.z0) / R.cell);
@@ -351,11 +367,34 @@ export function startRaid(id) {
   updateRaid(0.001, {x: 0, y: 0});
   soundscape(id);
 }
+// who else is out tonight
+function walkers(area) {
+  const N = R.night;
+  const far = list => pick(list.map((p, i) => i).filter(i => Math.hypot(list[i][0] - hero.x, list[i][1] - hero.z) > 15));   // not on your doorstep
+  if (N.walker === 'sexton' && area.rounds) {
+    const i = far(area.rounds), [x, z] = area.rounds[i];
+    R.pending.push({kind: 'sexton', x, z, o: {state: 'digging', stops: area.rounds, stop: i}});
+    for (const a of R.acts) if (a.loot && a.loot.key === 'crypt') { a.loot = {...a.loot, key: undefined}; a.says = 'The key is gone. He carries it.'; }   // on his belt
+  } else if (N.walker === 'carver') {   // he got here first. What was in the chests is on him now
+    N.met = true;
+    const stops = [];
+    for (const a of R.acts) {
+      if (!['chest', 'trunk', 'coffin'].includes(a.kind) || a.note || !a.loot || a.loot.riser || a.loot.key) continue;
+      stops.push([a.x, a.z]);
+      if (stops.length % 3 === 0) continue;   // he has not found them all yet
+      N.stolen.push(a.loot); a.used = true;
+      if (a.lid) R.opening.push({lid: a.lid, t: 1, slide: a.kind === 'coffin'}); else a.obj.scale.y *= 0.92;
+    }
+    const i = far(stops), [x, z] = stops[i];
+    R.pending.push({kind: 'carver', x, z: z + 1.6, o: {state: 'digging', stops, stop: i, hunter: true}});
+  }
+}
 export function stopRaid() {
   if (!R.root) return;
-  fightNear(false);
+  fightNear(false); dread(0);
+  weather();
   Arts.clear();
-  for (const e of R.enemies) e.actor.dispose();
+  for (const e of R.enemies) { putAway(e); e.actor.dispose(); }
   for (const c of R.corpses) c.actor.dispose();
   for (const a of R.props) a.dispose();
   for (const g of R.gibs) dropGib(g);
@@ -368,61 +407,7 @@ export function stopRaid() {
   clearFx();
 }
 
-/* ---------- enemies ---------- */
-function makeEnemy(kind, x, z, o = {}) {
-  const k = KIND[kind], tier = TIER[R.area.tier];
-  const actor = new Actor(k.model, {tint: k.tint, height: k.height});
-  const give = (model, s = 1) => { const hand = actor.bone('handslotr'); if (hand && PROPS[model]) { const w = PROPS[model].clone(true); w.scale.setScalar(s); w.traverse(m => { m.userData.shared = true; if (m.isMesh) m.material = actor.mat; }); hand.add(w); } };
-  if (k.model === 'brute') give('w-skeleton_axe');
-  if (k.model === 'caster') give('w-skeleton_staff');
-  const hp = k.hp * tier.hp;
-  // held: seconds it is held by the feet. burn: seconds it is still alight
-  const e = {held: 0, burn: 0, xp: k.xp * tier.xp, voice: rand(2, 9), kind, k, actor, limbs: actor.limbs, x, z, hx: x, hz: z, to: o.to || null, leg: 1, kx: 0, kz: 0, yaw: o.face || 0, hp, maxHp: hp, dmg: k.dmg * tier.dmg,
-    state: o.state || 'guard', t: 0, cd: rand(0.2, 0.8), flash: 0, lost: new Set(), phase: rand(0.92, 1.08), name: o.name || null, spec: o.spec || null, move: 'slam', summoned: false, dir: {x: 0, z: 1}};
-  R.root.add(actor.group);
-  actor.group.position.set(x, 0, z);
-  actor.group.rotation.y = e.yaw;
-  if (e.state === 'sleep') { actor.play('Skeletons_Inactive_Floor_Pose', {fade: 0}); actor.mixer.update(0.1); e.yaw = rand(0, 6.3); actor.group.rotation.y = e.yaw; }
-  else if (e.state === 'rise') {
-    const a = actor.play('Spawn_Ground_Skeletons', {once: true, speed: 1.6, fade: 0, restart: true});
-    e.dur = a.getClip().duration / 1.6;
-    spray(x, 0.2, z, '#5b4636', 18, 3);
-    sfx('rise', {at: e});
-  } else { actor.play('Idle_Combat', {fade: 0}); actor.mixer.update(rand(0, 1)); }
-  R.enemies.push(e);
-  return e;
-}
-export const awake = e => e.state !== 'sleep' && e.state !== 'rise' && e.state !== 'guard' && e.state !== 'patrol' && e.state !== 'return';
-const speak = (e, [name, rate], vol = 1) => sfx(name, {at: e, rate, vol});
-function wake(e) {
-  if (e.state !== 'sleep') return;
-  e.state = 'wake'; e.t = 0;
-  const a = e.actor.play('Skeletons_Awaken_Floor', {once: true, speed: 1.6, fade: 0.05, restart: true});
-  e.dur = a.getClip().duration / 1.6;
-  spray(e.x, 0.3, e.z, '#8b7a64', 12, 2.4);
-  sfx('rise', {at: e});
-}
-export function notice(e, alone) {   // alone: it tells nobody
-  if (e.state === 'sleep') { wake(e); return; }
-  if (e.state !== 'guard' && e.state !== 'patrol' && e.state !== 'return') return;
-  e.state = 'alert'; e.t = 0;
-  say('!', e.x, e.k.height + 0.3, e.z, 'bad');
-  e.actor.play('Idle_Combat');
-  sfx('notice', {at: e, rate: e.k.weight > 2 ? 0.75 : 1});
-  if (e.kind === 'miller') { bossMusic(true); sfx('miller'); } else if (e.name) { sfx('dread'); sfx('scream', {at: e, wait: 0.25}); }
-  if (alone) return;
-  for (const o of R.enemies) {
-    if (o === e) continue;
-    const d = Math.hypot(o.x - e.x, o.z - e.z);
-    if (o.state === 'sleep' && d < 3.5) wake(o);
-    else if (d < 5 && (o.state === 'guard' || o.state === 'patrol')) { o.state = 'alert'; o.t = -rand(0, 0.3); }
-  }
-}
-function sees(e, dx, dz, d) {
-  let sight = e.k.sight * (1 - R.st.quiet) * (hero.sneak ? 0.55 : 1);
-  if ((Math.sin(e.yaw) * dx + Math.cos(e.yaw) * dz) / d < -0.25) sight *= hero.sneak ? 0.25 : 0.55;
-  return d < sight && !blocked(e.x, e.z, hero.x, hero.z);
-}
+/* ---------- walls ---------- */
 // is there a wall between two points?
 export function blocked(ax, az, bx, bz) {
   for (const c of R.colliders) {
@@ -436,177 +421,8 @@ export function blocked(ax, az, bx, bz) {
   }
   return false;
 }
-function stepToward(e, tx, tz, sp, dt, anim = true) {
-  const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 0.001;
-  if (e.held > 0) { e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 5); e.actor.play('Idle_Combat', {speed: 1.7}); return; }   // it pulls, and goes nowhere
-  const px = e.x, pz = e.z;
-  e.x += dx / d * sp * dt; e.z += dz / d * sp * dt;
-  pushOut(e, e.kind === 'miller' ? 1.1 : e.kind === 'brute' ? 0.7 : 0.4, R.colliders);
-  // slide around whatever is in the way
-  if (Math.hypot(e.x - px, e.z - pz) < sp * dt * 0.35) {
-    const s = e.side || (e.side = Math.random() < 0.5 ? 1 : -1);
-    e.x += -dz / d * s * sp * dt; e.z += dx / d * s * sp * dt;
-    pushOut(e, 0.45, R.colliders);
-  }
-  e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 9);
-  if (anim) e.actor.play(e.k.walk, {speed: sp / e.k.ref});
-}
-
-/* warnings drawn on the ground before a blow lands */
-const teleMat = () => new THREE.MeshBasicMaterial({color: '#ff3b2f', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide});
-function telegraph(e, type, dur) {
-  let geo;
-  if (type === 'arc') geo = new THREE.CircleGeometry(e.k.reach + 0.25, 20, -Math.PI / 2 - 1.1, 2.2).rotateX(-Math.PI / 2);
-  else if (type === 'dash') geo = new THREE.PlaneGeometry(1.2, e.len || 4.6).rotateX(-Math.PI / 2).translate(0, 0, (e.len || 4.6) / 2);
-  else geo = new THREE.CircleGeometry(e.k.radius, 32).rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(geo, teleMat());
-  m.renderOrder = 2;
-  R.root.add(m);
-  const t = {m, e, type, t: 0, dur};
-  R.teles.push(t);
-  aimTele(t);
-  return t;
-}
-function aimTele(t) {
-  const e = t.e, yaw = Math.atan2(e.dir.x, e.dir.z);
-  if (t.type === 'slam') t.m.position.set(e.x + e.dir.x * 1.6, 0.07, e.z + e.dir.z * 1.6);
-  else t.m.position.set(e.x, 0.07, e.z);
-  t.m.rotation.y = yaw;
-}
-function dropTele(t) { t.m.parent && t.m.parent.remove(t.m); t.m.geometry.dispose(); t.m.material.dispose(); }
-function endTele(e) { if (e.tele) { dropTele(e.tele); R.teles.splice(R.teles.indexOf(e.tele), 1); e.tele = null; } }
-const stout = e => e.kind === 'miller' ? 0.4 : e.kind === 'brute' ? 0.7 : 1;   // the big ones shake things off sooner
-export function blind(e, seconds) {
-  if (!awake(e)) notice(e, true);
-  endTele(e);
-  e.state = 'blind'; e.t = 0; e.dur = seconds * stout(e);
-  e.actor.play('Idle_Combat', {speed: 0.4});
-}
-export function grip(e, seconds) {
-  if (!awake(e)) notice(e);
-  e.held = Math.max(e.held, seconds * stout(e));
-  e.kx = e.kz = 0;
-  if (e.state === 'dash' || (e.state === 'windup' && e.type === 'dash')) { endTele(e); e.state = 'recover'; e.t = 0; e.dur = 0.4; e.actor.play('Idle_Combat'); }
-}
-
-function startAttack(e, dx, dz, d) {
-  const k = e.k;
-  if (e.held > 0 && (k.type === 'dash' || (k.type === 'boss' && d > 4.2))) { stepToward(e, hero.x, hero.z, 0, 1 / 30); return; }   // nothing to push off from
-  e.state = 'windup'; e.t = 0; e.hit = false;
-  e.dir.x = dx / d; e.dir.z = dz / d;
-  let type = k.type;
-  if (type === 'boss') { e.move = d > 4.2 ? 'dash' : (e.move === 'slam' && !(e.held > 0) && Math.random() < 0.35 ? 'dash' : 'slam'); type = e.move; }
-  e.windup = k.windup * (type === 'dash' && k.type === 'boss' ? 0.85 : 1);
-  if (type === 'dash') e.len = k.type === 'boss' ? 9 : 4.6;
-  const anim = type === 'dash' && k.type === 'boss' ? '2H_Melee_Attack_Spin' : k.atk;
-  const clip = e.actor.clips[anim];
-  e.actor.play(anim, {once: true, speed: clip.duration * 0.55 / e.windup, fade: 0.08, restart: true});
-  speak(e, k.cry);
-  if (type !== 'orb') e.tele = telegraph(e, type, e.windup);
-  e.type = type;
-}
-function strike(e) {
-  const dx = hero.x - e.x, dz = hero.z - e.z, d = Math.hypot(dx, dz) || 0.001;
-  endTele(e);
-  e.state = 'recover'; e.t = 0; e.dur = 0.55;
-  if (e.type === 'arc') {
-    sfx('swing', {at: e, rate: 0.8});
-    if (d < e.k.reach + 0.45 && (dx * e.dir.x + dz * e.dir.z) / d > 0.4) hurtHero(e.dmg);
-  } else if (e.type === 'slam') {
-    const cx = e.x + e.dir.x * 1.6, cz = e.z + e.dir.z * 1.6;
-    if (Math.hypot(hero.x - cx, hero.z - cz) < e.k.radius + 0.15) hurtHero(e.dmg);
-    spray(cx, 0.2, cz, '#8b7a64', 34, 5.5);
-    sfx('thud', {at: e, rate: e.kind === 'miller' ? 0.8 : 1}); shake(0.45);
-    e.dur = 0.9;
-  } else if (e.type === 'dash') {
-    e.state = 'dash'; e.t = 0; e.hit = false;
-    e.dashTime = e.kind === 'miller' ? 0.6 : 0.3;
-    sfx('heave', {at: e, rate: e.kind === 'miller' ? 0.7 : 1});
-  } else if (e.type === 'orb') {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({color: '#e8b8ff'}));
-    m.add(glow(0, 0, 0, 1.9, '#a55cff', 0.9));
-    m.position.set(e.x + e.dir.x * 0.8, 1.15, e.z + e.dir.z * 0.8);
-    R.root.add(m);
-    R.orbs.push({m, vx: e.dir.x * 6.4, vz: e.dir.z * 6.4, life: 2.2, dmg: e.dmg});
-  }
-  e.cd = e.k.cd;
-}
-
-function updateEnemy(e, dt) {
-  const k = e.k, dx = hero.x - e.x, dz = hero.z - e.z, d = Math.hypot(dx, dz) || 0.001, dead = R.hp <= 0;
-  e.t += dt; e.cd -= dt;
-  e.held = Math.max(0, e.held - dt); e.burn = Math.max(0, e.burn - dt);
-  if (e.state !== 'sleep' && (e.voice -= dt) <= 0) { e.voice = rand(5, 12); speak(e, k.voice, awake(e) ? 0.8 : 0.55); }
-  switch (e.state) {
-    case 'sleep': if (!dead && d < (hero.sneak ? 1.5 : 3.2) * (1 - R.st.quiet)) wake(e); return;
-    case 'wake': case 'rise': if (e.t >= e.dur) { e.state = 'chase'; e.t = 0; } return;
-    case 'guard':
-      if (!dead && sees(e, dx, dz, d)) notice(e);
-      else e.actor.play('Idle_Combat');
-      return;
-    case 'patrol': {
-      if (!dead && sees(e, dx, dz, d)) { notice(e); return; }
-      const [tx, tz] = e.leg ? e.to : [e.hx, e.hz];
-      stepToward(e, tx, tz, k.speed * 0.45, dt);
-      if (Math.hypot(tx - e.x, tz - e.z) < 0.7) e.leg = 1 - e.leg;
-      return;
-    }
-    case 'return':
-      if (!dead && d < 4 && sees(e, dx, dz, d)) { e.state = 'chase'; if (e.kind === 'miller') bossMusic(true); return; }
-      stepToward(e, e.hx, e.hz, k.speed, dt);
-      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * 0.2);
-      if (Math.hypot(e.hx - e.x, e.hz - e.z) < 0.8) { e.state = e.to ? 'patrol' : 'guard'; e.hp = e.maxHp; }
-      return;
-    case 'alert':
-      e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 12);
-      if (e.t > 0.4) e.state = 'chase';
-      return;
-    case 'stagger': if (e.t > 0.42) e.state = 'chase'; return;
-    case 'blind': if (e.t >= e.dur) { e.state = 'chase'; e.t = 0; } return;
-    case 'recover': if (e.t >= e.dur) { e.state = 'chase'; e.actor.play('Idle_Combat'); } return;
-    case 'windup':
-      if (e.t < e.windup * 0.45) { e.dir.x = dx / d; e.dir.z = dz / d; }
-      e.yaw = turn(e.yaw, Math.atan2(e.dir.x, e.dir.z), dt * 12);
-      if (e.tele) { aimTele(e.tele); e.tele.m.material.opacity = 0.1 + 0.42 * Math.min(1, e.t / e.windup); }
-      if (e.t >= e.windup) strike(e);
-      return;
-    case 'dash': {
-      const sp = e.kind === 'miller' ? 15 : 13;
-      e.x += e.dir.x * sp * dt; e.z += e.dir.z * sp * dt;
-      pushOut(e, e.kind === 'miller' ? 1 : 0.4, R.colliders);
-      if (!e.hit && Math.hypot(hero.x - e.x, hero.z - e.z) < (e.kind === 'miller' ? 1.9 : 1.05)) { e.hit = true; hurtHero(e.dmg); }
-      if (e.t >= e.dashTime) { e.state = 'recover'; e.t = 0; e.dur = e.kind === 'miller' ? 0.9 : 0.6; }
-      return;
-    }
-    default: break;
-  }
-  // chasing
-  if (dead) { e.actor.play('Idle_Combat'); return; }
-  const far = Math.hypot(e.x - e.hx, e.z - e.hz);
-  if ((far > 17 && d > 5) || d > 22) { e.state = 'return'; if (e.kind === 'miller') bossMusic(false); return; }
-  if (e.kind === 'miller' && !e.summoned && e.hp < e.maxHp * 0.5) {
-    e.summoned = true;
-    say('"Draw your lots."', e.x, k.height, e.z, 'bad');
-    sfx('toll'); sfx('miller', {at: e, wait: 0.4});
-    for (const sx of [-1, 1]) makeEnemy('minion', e.x + sx * 3.2, e.z + 2, {state: 'rise'});
-  }
-  if (k.type === 'orb') {
-    const seen = !blocked(e.x, e.z, hero.x, hero.z);
-    if (e.cd <= 0 && d < k.reach && seen) startAttack(e, dx, dz, d);
-    else if (d < 3.6) stepToward(e, e.x - dx, e.z - dz, k.speed * 0.8, dt);
-    else if (d > 7 || !seen) stepToward(e, hero.x, hero.z, k.speed * e.phase, dt);
-    else { e.actor.play('Idle_Combat'); e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 8); }
-    return;
-  }
-  const close = k.type === 'dash' ? k.reach : k.type === 'boss' ? 6.5 : k.reach * 0.85;
-  if (d < close && e.cd <= 0 && !blocked(e.x, e.z, hero.x, hero.z)) startAttack(e, dx, dz, d);
-  else if (d > (k.type === 'dash' ? 1.3 : k.reach * 0.6)) stepToward(e, hero.x, hero.z, k.speed * e.phase, dt);
-  else { e.actor.play('Idle_Combat'); e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 8); }
-}
 
 /* ---------- the carver's blows ---------- */
-export const hittable = e => e.state !== 'rise' || e.t > e.dur * 0.5;
-export const girth = e => e.kind === 'miller' ? 1.1 : e.kind === 'brute' ? 0.55 : 0.15;
 function startSwing(target) {
   const w = R.st.w;
   hero.yaw = Math.atan2(target.x - hero.x, target.z - hero.z);
@@ -621,7 +437,7 @@ function swingHit() {
   sfx(w.two ? 'heave' : 'swing');
   const near = R.enemies.filter(hittable).map(e => ({e, d: Math.hypot(e.x - hero.x, e.z - hero.z)}))
     .filter(o => o.d < st.reach + girth(o.e) && ((o.e.x - hero.x) * fx + (o.e.z - hero.z) * fz) / (o.d || 1) > (w.two ? -0.25 : 0.15))
-    .sort((a, b) => a.d - b.d).slice(0, w.hits);
+    .sort((a, b) => (a.e.state === 'down') - (b.e.state === 'down') || a.d - b.d).slice(0, w.hits);   // whoever stands comes first
   for (const {e, d} of near) hurtEnemy(e, st.dmg, (e.x - hero.x) / (d || 1), (e.z - hero.z) / (d || 1), false);
   for (const o of R.orbs) if (Math.hypot(o.m.position.x - hero.x, o.m.position.z - hero.z) < st.reach + 0.3) { o.life = 0; spray(o.m.position.x, 1.1, o.m.position.z, '#c79bff', 10, 3); }
 }
@@ -640,6 +456,7 @@ export function lunge(dx, dz) {
   hero.yaw = Math.atan2(dx, dz);
   R.lunge = {dx, dz, t: 0, hit: new Set(), kills: 0, x0: hero.x, z0: hero.z};
   R.swing = null;
+  flinch(dx, dz);
   hero.actor.play('Dodge_Forward', {part: 'lo', once: true, speed: 1.6, fade: 0.04, restart: true});
   hero.actor.play(R.st.w.two ? '2H_Melee_Attack_Slice' : 'Dualwield_Melee_Attack_Slice', {part: 'up', once: true, speed: 2.6, fade: 0.04, restart: true});
   sfx('lunge');
@@ -668,12 +485,12 @@ function lungeStep(dt) {
 }
 export function hurtEnemy(e, amount, dx, dz, carve, burning) {
   // a sleeper or an unaware guard takes a much harder cut
-  const unaware = e.state === 'sleep' || e.state === 'guard' || e.state === 'patrol';
-  if (unaware && !burning) { amount *= R.st.ambush; say('unawares', e.x, e.k.height + 0.2, e.z, 'good'); }
+  const asleep = unaware(e), heavy = e.k.weight > 2;
+  if (e.state === 'down') { kill(e, dx, dz, carve, true); return true; }   // this time it stays down
+  if (asleep && !burning) { amount *= R.st.ambush; say('unawares', e.x, e.k.height + 0.2, e.z, 'good'); }
   if (e.state === 'blind' || e.held > 0 || e.burn > 0) amount *= R.st.expose;
   e.hp -= amount;
   e.flash = 0.1;
-  const heavy = e.kind === 'brute' || e.kind === 'miller';
   const push = burning || e.held > 0 ? 0 : e.kind === 'miller' ? 0.3 : heavy ? 1.2 : carve ? 3 : 5;
   e.kx += dx * push; e.kz += dz * push;
   if (burning) spray(e.x, e.k.height * 0.4, e.z, '#ff9a36', 3, 2.6);
@@ -682,8 +499,9 @@ export function hurtEnemy(e, amount, dx, dz, carve, burning) {
     spray(e.x, e.k.height * 0.5, e.z, '#8c1a12', carve ? 16 : 5, 3.6, dx * 0.7, dz * 0.7);
   }
   if (carve) { R.hitStop = 0.055; shake(0.22); stain(e.x + dx * 0.6, e.z + dz * 0.6, rand(0.55, 0.95)); }
-  if (e.hp <= 0) { kill(e, dx, dz, carve); return true; }
-  if (unaware) notice(e);
+  if (e.hp <= 0) { kill(e, dx, dz, carve, burning); return true; }
+  if (asleep || e.state === 'still') notice(e);
+  if (e.state === 'drink') { e.state = 'stagger'; e.t = 0; }   // that tonic is spilled
   if (burning) return false;
   const sever1 = () => {
     const left = ['ArmLeft', 'ArmRight'].filter(n => e.limbs[n] && !e.lost.has(n));
@@ -700,9 +518,18 @@ export function hurtEnemy(e, amount, dx, dz, carve, burning) {
   }
   return false;
 }
-function kill(e, dx, dz, carve) {
+function kill(e, dx, dz, carve, final) {
+  if (!carve && !final && willRise(e)) {   // cut down, but whole enough to get up again
+    const arm = ['ArmLeft', 'ArmRight'].find(n => e.limbs[n] && !e.lost.has(n));
+    if (arm) sever(e, arm, dx, dz);
+    sfx('carve', {at: e}); sfx('moan', {at: e, rate: e.k.voice[1], wait: 0.05});
+    stain(e.x, e.z, 0.7);
+    lieDown(e);
+    return;
+  }
   R.enemies.splice(R.enemies.indexOf(e), 1);
-  endTele(e);
+  putAway(e);
+  stir(1.5); noise(e.x, e.z, 7);
   e.actor.mat.emissive.set(0, 0, 0);
   R.carved++;
   const free = LIMBS.filter(n => e.limbs[n] && !e.lost.has(n)).sort(() => Math.random() - 0.5);
@@ -713,22 +540,34 @@ function kill(e, dx, dz, carve) {
   sfx('moan', {at: e, rate: e.k.voice[1], wait: 0.05});
   shake(carve ? 0.3 : 0.15);
   gain(e.xp);
-  let bones = e.k.bone + R.st.marrow + (carve && Math.random() < 0.6 ? 1 : 0);
+  let bones = e.k.bone + R.st.marrow + (R.night.omen.bone || 0) + (carve && Math.random() < 0.6 ? 1 : 0);
   drop('b', bones, e.x, e.z);
   if (e.k.heart) drop('h', e.k.heart, e.x, e.z);
   if (Math.random() < 0.3) drop('c', irand(2, 6), e.x, e.z);
   if (R.st.leech) R.hp = Math.min(R.st.maxHp, R.hp + R.st.leech);
   stain(e.x, e.z, e.kind === 'miller' ? 2.6 : e.k.weight > 2 ? 1.5 : rand(0.7, 1.1));
-  e.actor.play('Death_C_Skeletons', {once: true, speed: 1.5, fade: 0.08, restart: true});
+  if (e.risen < 1 || e.state !== 'down') e.actor.play('Death_C_Skeletons', {once: true, speed: 1.5, fade: 0.08, restart: true});
   R.corpses.push({actor: e.actor, t: 0});
   if (e.kind === 'miller') {
     G.save.bossDead = true; persist();
     R.hitStop = 0.25; shake(0.6); bossMusic(false); sfx('down');
     R.events.banner('The Miller is still', 'He kept the cup. Something was under it.');
     loot(e.spec.chest, e.x, e.z);
-    if (e.spec.note) setTimeout(() => R.on && readNote(e.spec.note), 2200);
+    if (e.spec.note) later(e.spec.note);
   } else if (e.name === 'The Choirmaster') { sfx('toll'); R.events.banner('The Choirmaster falls', 'The singing stops.'); }
+  else if (e.kind === 'sexton') {
+    sfx('toll'); R.events.banner('The Gravedigger lies down', 'Nobody dug for him.');
+    loot({key: R.bag.keys.includes('crypt') ? undefined : 'crypt', gear: 1, c: [18, 30]}, e.x, e.z);
+    later('digger');
+  } else if (e.kind === 'carver') {
+    sfx('toll'); R.events.banner('The Last Carver', 'He was nearly home.');
+    loot({gear: 1, c: [20, 34], tonic: 1}, e.x, e.z);
+    for (const l of R.night.stolen.splice(0)) loot(l, e.x, e.z);
+    later('before');
+  }
 }
+// a page found on a body, once the banner has gone and nobody is at your throat. Only the first time
+function later(id) { if (!G.save.notes.includes(id)) R.letters.push({id, t: 2.2}); }
 // what you learn is yours at once, even if you never get home
 function gain(xp) {
   const level = gainXp(xp);
@@ -764,7 +603,7 @@ function sever(e, name, dx, dz) {
   e.lost.add(name);
   e.actor.group.position.set(e.x, 0, e.z);
   e.actor.group.updateMatrixWorld(true);
-  const mat = gibMats[e.kind] || (gibMats[e.kind] = new THREE.MeshLambertMaterial({map: TEX.bones, color: e.k.tint}));
+  const mat = gibMats[e.kind] || (gibMats[e.kind] = new THREE.MeshLambertMaterial({map: e.k.model === 'hero' ? TEX.hero : TEX.bones, color: e.k.tint}));
   const group = new THREE.Group(), centre = new V3();
   let first = true;
   for (const m of meshes) {
@@ -773,7 +612,7 @@ function sever(e, name, dx, dz) {
     m.visible = false;
     if (first) { geo.computeBoundingBox(); geo.boundingBox.getCenter(centre); first = false; }
     geo.translate(-centre.x, -centre.y, -centre.z);
-    group.add(new THREE.Mesh(geo, m.material.name === 'Glow' ? eyeMat : mat));
+    group.add(new THREE.Mesh(geo, m.material.name === 'Glow' ? eyeMat : m.material === e.actor.mat ? mat : m.material));
   }
   if (first) return;
   sfx('crack', {at: e});
@@ -848,11 +687,11 @@ export function loot(spec, x, z) {
   if (!spec) return;
   const st = R.st;
   for (const k of ['t', 's', 'b']) if (spec[k]) drop(k, irand(spec[k][0], spec[k][1]), x, z);
-  if (spec.c) drop('c', Math.round(irand(spec.c[0], spec.c[1]) * st.silver), x, z);
+  if (spec.c) drop('c', Math.round(irand(spec.c[0], spec.c[1]) * st.silver * (R.night.omen.silver || 1)), x, z);
   if (spec.h) drop('h', spec.h, x, z);
   if (spec.tonic) drop('tonic', spec.tonic, x, z);
   if (spec.gear !== undefined) {
-    const g = spec.gear === 3 ? makeGear('weapon', pick(['greataxe', 'greatsword', 'hatchet', 'sword']), 3) : rollGear(spec.gear, st.luck);
+    const g = spec.gear === 3 ? makeGear('weapon', pick(['greataxe', 'greatsword', 'hatchet', 'sword']), 3) : rollGear(spec.gear, st.luck + (R.night.omen.luck || 0) + 0.08 * R.night.grown);
     drop('gear', 1, x, z, g);
   }
   // a key already in hand is not found twice
@@ -860,6 +699,7 @@ export function loot(spec, x, z) {
 }
 function collect(p) {
   const bag = R.bag, at = () => [hero.x, 2.5, hero.z];
+  if (p.kind === 'h' || p.kind === 'key') stir(6);
   if (p.kind === 'gear') { p.extra.fresh = true; bag.gear.push(p.extra); sfx(['find1', 'find1', 'find2', 'find3'][p.extra.rarity]); R.events.gear(p.extra); return; }
   if (p.kind === 'key') {
     bag.keys.push(p.extra);
@@ -928,7 +768,7 @@ export function doAct() {
     sfx('locked');
     return false;
   }
-  R.action = {a, t: 0, tick: 0, time: a.time * (a.kind === 'exit' || a.kind === 'shrine' ? 1 : R.st.work)};
+  R.action = {a, t: 0, tick: 0, time: a.time * (a.kind === 'exit' ? (R.night.stage > 1 ? 2.4 : 1) : a.kind === 'shrine' ? 1 : R.st.work)};   // once you are hunted, leaving takes longer
   R.swing = null;
   hero.yaw = Math.atan2(a.x - hero.x, a.z - hero.z);
   const anim = a.kind === 'note' || a.kind === 'exit' ? null : a.kind === 'node' || a.kind === 'grave' ? '1H_Melee_Attack_Chop' : a.kind === 'shrine' ? 'Use_Item' : 'Interact';
@@ -945,8 +785,8 @@ function actionStep(dt, mag) {
   A.t += dt; A.tick -= dt;
   if (A.tick <= 0) {
     A.tick = 0.42;
-    if (a.kind === 'grave') { sfx('dig'); spray(a.x, 0.2, a.z, '#5b4636', 12, 2.8); }
-    if (a.kind === 'node') { sfx(a.res === 'timber' ? 'chop' : a.res === 'stone' ? 'mine' : 'clack'); spray(a.x, 0.6, a.z, a.tint, 9, 2.6); }
+    if (a.kind === 'grave') { noise(a.x, a.z, 6); sfx('dig'); spray(a.x, 0.2, a.z, '#5b4636', 12, 2.8); }
+    if (a.kind === 'node') { noise(a.x, a.z, a.res === 'bone' ? 4 : 9); sfx(a.res === 'timber' ? 'chop' : a.res === 'stone' ? 'mine' : 'clack'); spray(a.x, 0.6, a.z, a.tint, 9, 2.6); }
   }
   if (A.t >= A.time) { R.action = null; finishAct(a); }
 }
@@ -954,14 +794,16 @@ function finishAct(a) {
   if (a.kind === 'exit') return finish(true);
   a.used = true;
   if (['chest', 'trunk', 'coffin', 'grave', 'remains', 'crypt'].includes(a.kind)) gain(2);
+  stir({node: 3, grave: 4, crypt: 30, shrine: 8, note: 0}[a.kind] ?? 2);
+  if (a.says) say(a.says, a.x, 2.4, a.z, 'bad');
   const front = {x: a.x + (hero.x - a.x) * 0.45, z: a.z + (hero.z - a.z) * 0.45};
-  const rise = (x, z, kind = 'minion') => { makeEnemy(kind, x, z, {state: 'rise'}); say('Not empty.', x, 2.6, z, 'bad'); };
+  const rise = (x, z, kind) => { makeEnemy(kind, x, z, {state: 'rise'}); say('Not empty.', x, 2.6, z, 'bad'); };
   if (a.kind === 'chest') { R.opening.push({lid: a.lid, t: 0}); loot(a.loot, front.x, front.z); }
   else if (a.kind === 'trunk') { a.obj.scale.y *= 0.92; loot(a.loot, front.x, front.z); }
   else if (a.kind === 'coffin') {
     if (a.lid) R.opening.push({lid: a.lid, t: 0, slide: true});
-    if (a.loot === 'skeleton') { rise(front.x, front.z, R.area.tier > 1 ? 'runner' : 'minion'); drop('c', irand(8, 14), front.x, front.z); }
-    else loot(a.loot, front.x, front.z);
+    if (a.loot && a.loot.riser) rise(front.x, front.z, a.loot.riser);
+    loot(a.loot, front.x, front.z);
   } else if (a.kind === 'grave') {
     a.obj.visible = false;
     const hole = new THREE.Mesh(holeGeo, holeMat);
@@ -969,8 +811,8 @@ function finishAct(a) {
     R.root.add(hole);
     spray(a.x, 0.3, a.z, '#5b4636', 26, 3.6);
     stain(a.x, a.z, 1);
-    if (a.loot === 'skeleton') { rise(a.x, a.z + 0.4); drop('b', irand(2, 3), a.x, a.z); }
-    else loot(a.loot, a.x, a.z);
+    if (a.loot && a.loot.riser) rise(a.x, a.z + 0.4, a.loot.riser);
+    loot(a.loot, a.x, a.z);
   } else if (a.kind === 'node') {
     a.col.off = true;
     a.obj.visible = false;
@@ -986,12 +828,14 @@ function finishAct(a) {
     sfx('pray');
     say('Your wounds close.', hero.x, 2.8, hero.z, 'good');
     let woke = 0;
-    for (const e of R.enemies) if (Math.hypot(e.x - hero.x, e.z - hero.z) < 11) { if (e.state === 'sleep') { wake(e); woke++; } else if (e.state === 'guard' || e.state === 'patrol') { notice(e); woke++; } }
+    for (const e of R.enemies) if (unaware(e) && Math.hypot(e.x - hero.x, e.z - hero.z) < 11) { notice(e); woke++; }
     if (woke) setTimeout(() => R.on && say('Something heard you.', hero.x, 2.8, hero.z, 'bad'), 700);
   } else if (a.kind === 'crypt') {
     sfx('thud', {rate: 0.8}); sfx('pry', {wait: 0.1}); shake(0.5);
     R.events.banner('The crypt gives up its dead', 'What they buried with them comes too.');
-    for (const sx of [-1, 1]) rise(a.x + sx * 3, a.z + 0.5);
+    noise(a.x, a.z, 16);
+    const out = pick(a.spec.out || [['minion', 'minion']]);
+    out.forEach((kind, i) => rise(a.x + (i - (out.length - 1) / 2) * (out.length > 2 ? 3 : 6), a.z + 0.5, kind));
     const o = prop('d-chest_gold', 1.05);
     o.position.set(a.x, -1.4, a.z - 0.4);
     R.root.add(o);
@@ -1038,12 +882,13 @@ export function restat() {   // after a change of gear or a new skill
 }
 
 /* ---------- hurt, die, leave ---------- */
-function hurtHero(dmg) {
+export function hurtHero(dmg) {
   if (R.over || R.lunge || R.guard > 0) return;
   R.unhurt = 0;
   dmg = Arts.absorb(dmg);
   if (dmg <= 0) return;
   R.hp -= dmg;
+  R.guard = 0.3;   // two blows at once count as one
   R.hurtGlow = 1;
   shake(0.35);
   R.action = null;
@@ -1079,9 +924,11 @@ export function finish(home) {
     hero.actor.play('Cheer', {once: true});
     hero.yaw = 0;
   } else sfx('death');   // the save still says what you left home in, so anything found and worn since is gone
-  hushMusic();
+  hushMusic(); dread(0);
   Arts.clear();
   s.raids++;
+  s.scenes[R.id] = {...R.night.was, ...R.night.scenes};
+  drawOmens(s.omens);
   persist();
   R.result = result;
   R.endT = home ? 1.3 : 2.2;
@@ -1121,7 +968,7 @@ export function drawMap(canvas) {
   const dot = (x, z, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(X(x), Z(z), r * u, 0, 7); g.fill(); };
   if (lv >= 1) for (const a of R.acts) if (!a.used && a.kind !== 'exit' && seenAt(a.x, a.z)) { g.fillStyle = '#ffd36a'; g.fillRect(X(a.x) - 1.5 * u, Z(a.z) - 1.5 * u, 3 * u, 3 * u); }
   for (const p of R.pois) if (p.seen) { g.strokeStyle = '#e3d8c1'; g.lineWidth = 1.3 * u; g.beginPath(); g.arc(X(p.x), Z(p.z), 3 * u, 0, 7); g.stroke(); }
-  if (lv >= 2) for (const e of R.enemies) if (seenAt(e.x, e.z)) dot(e.x, e.z, e.k.weight > 2 ? 2.8 : 1.7, '#ff5a45');
+  if (lv >= 2) for (const e of R.enemies) if (!buried(e) && e.state !== 'hidden' && seenAt(e.x, e.z)) dot(e.x, e.z, e.k.weight > 2 ? 2.8 : 1.7, '#ff5a45');
   dot(R.exit.x, R.exit.z, 3.4, '#e9a13c');
   g.save(); g.translate(X(hero.x), Z(hero.z)); g.rotate(-hero.yaw);
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = u;
@@ -1140,8 +987,9 @@ export function updateRaid(dt, stick) {
     R.swingCd -= dt;
     R.unhurt += dt;
     R.guard = Math.max(0, R.guard - dt);
-    const fighting = R.enemies.some(e => awake(e) && Math.hypot(e.x - hero.x, e.z - hero.z) < 12);
+    const fighting = R.enemies.some(e => awake(e) && e.state !== 'hidden' && Math.hypot(e.x - hero.x, e.z - hero.z) < 12);
     fightNear(fighting);
+    updateNight(dt);
     hero.floor = R.paved.some(([x0, z0, x1, z1]) => hero.x > x0 && hero.x < x1 && hero.z > z0 && hero.z < z1) ? 'stone' : 'step';
     if (!fighting && R.unhurt > 4 && R.hp < R.st.maxHp * 0.7) R.hp = Math.min(R.st.maxHp * 0.7, R.hp + R.st.regen * dt);
     if (R.charges < R.st.charges) { R.recharge += dt; if (R.recharge >= R.st.recharge) { R.charges++; R.recharge = 0; } }
@@ -1156,8 +1004,9 @@ export function updateRaid(dt, stick) {
         if (R.swing && R.swing.t > R.st.w.len * R.st.pace) R.swing = null;
       } else if (R.swingCd <= 0 && !R.action && R.arts.busy <= 0) {
         let best = null, bd = 1e9;
+        const busy = R.enemies.some(e => awake(e) && Math.hypot(e.x - hero.x, e.z - hero.z) < 6);   // while others stand, finishing a body is up to you
         for (const e of R.enemies) {
-          if (!hittable(e) || (hero.sneak && (e.state === 'sleep' || e.state === 'guard' || e.state === 'patrol'))) continue;
+          if (!hittable(e) || (hero.sneak && (unaware(e) || e.state === 'still')) || (busy && e.state === 'down')) continue;
           const d = Math.hypot(e.x - hero.x, e.z - hero.z) - girth(e);
           if (d < R.st.reach && d < bd && !blocked(hero.x, hero.z, e.x, e.z)) { best = e; bd = d; }
         }
@@ -1184,18 +1033,18 @@ export function updateRaid(dt, stick) {
   Arts.update(dt);
   for (const e of [...R.enemies]) {
     const near = Math.abs(e.x - hero.x) < 26 && Math.abs(e.z - hero.z) < 34;
-    if (near || awake(e)) updateEnemy(e, dt);
-    e.actor.group.visible = near;
+    if (near || awake(e) || e.stops) updateEnemy(e, dt);
+    showEnemy(e, near, dt);
   }
   // keep bodies apart
   for (let i = 0; i < R.enemies.length; i++) {
     const a = R.enemies[i];
-    const ra = a.kind === 'miller' ? 1.3 : a.kind === 'brute' ? 0.8 : 0.45;
-    if (a.state === 'sleep') continue;
+    const ra = a.k.body;
+    if (a.state === 'sleep' || a.state === 'down' || buried(a)) continue;
     for (let j = i + 1; j < R.enemies.length; j++) {
       const b = R.enemies[j];
-      if (b.state === 'sleep') continue;
-      const dx = b.x - a.x, dz = b.z - a.z, min = ra + (b.kind === 'miller' ? 1.3 : b.kind === 'brute' ? 0.8 : 0.45);
+      if (b.state === 'sleep' || b.state === 'down' || buried(b)) continue;
+      const dx = b.x - a.x, dz = b.z - a.z, min = ra + b.k.body;
       if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
       const d = Math.hypot(dx, dz) || 0.001;
       if (d >= min) continue;
@@ -1210,17 +1059,6 @@ export function updateRaid(dt, stick) {
       if (hd < min) { a.x = hero.x + hx / hd * min; a.z = hero.z + hz / hd * min; }
     }
     pushOut(a, ra * 0.7, R.colliders);
-  }
-  for (const e of R.enemies) {
-    if (!e.actor.group.visible) continue;
-    e.actor.group.position.set(e.x, 0, e.z);
-    e.actor.group.rotation.y = e.yaw;
-    e.actor.mixer.update(dt);
-    e.flash = Math.max(0, e.flash - dt);
-    if (e.flash > 0) e.actor.mat.emissive.setRGB(0.32, 0.09, 0.04);
-    else if (e.burn > 0) e.actor.mat.emissive.setRGB(0.17, 0.055 + 0.03 * Math.sin(R.t * 23 + e.phase * 40), 0);
-    else if (e.state === 'blind') e.actor.mat.emissive.setRGB(0.13, 0.08, 0.02);
-    else e.actor.mat.emissive.setRGB(0, 0, 0);
   }
   for (const o of R.orbs) {
     o.life -= dt;
@@ -1241,6 +1079,7 @@ export function updateRaid(dt, stick) {
   updateGibs(dt);
   updatePickups(dt);
   flushTally(dt);
+  if (alive && R.letters.length && (R.letters[0].t -= dt) < 0 && R.unhurt > 2) readNote(R.letters.shift().id);
   for (const o of R.opening) {
     o.t += dt;
     const u = Math.min(1, o.t / 0.45);
@@ -1260,6 +1099,18 @@ export function updateRaid(dt, stick) {
     a.star.visible = near;
     if (near) { const w = Math.max(0, Math.sin(R.t * 2.6 + i * 1.7)); a.star.material.opacity = 0.2 + 0.75 * w * w; a.star.scale.setScalar(0.55 + 0.45 * w); }
   }
+  // some graves are not empty, and say so. Once you are hunted, whoever is in there no longer waits to be let out
+  if (alive) for (const a of R.acts) {
+    if (a.used || !a.loot || !a.loot.riser) continue;
+    const d = Math.hypot(a.x - hero.x, a.z - hero.z);
+    if (R.night.stage > 1 && d < 2.9 && !blocked(hero.x, hero.z, a.x, a.z)) { if (R.action && R.action.a === a) R.action = null; finishAct(a); continue; }
+    a.knock = (a.knock ?? rand(0, 2)) - dt;
+    if (a.knock < -0.9) a.knock = rand(2.6, 4.5);
+    const loud = a.knock < 0 && d < 6;
+    if (loud && !a.knocked) { sfx('knocks', {at: a, vol: 2.4}); spray(a.x, 0.3, a.z, '#5b4636', 4, 1.6); }
+    a.knocked = loud;
+    a.obj.position.y = loud ? Math.abs(Math.sin(a.knock * 21)) * 0.05 : 0;
+  }
   for (let i = 0; i < R.lights.length; i++) R.lights[i].glow.material.opacity = 0.42 + Math.sin(R.t * 7 + i * 2.3) * 0.05 + Math.sin(R.t * 3.1 + i) * 0.04;
 
   place();
@@ -1269,7 +1120,8 @@ export function updateRaid(dt, stick) {
   aim(clamp(hero.x, x0 + 5, x1 - 5), clamp(hero.z - 1.6, z0 + 6, z1 - 4), dt);
   lightPool(R.lights, hero.x, hero.z);
   lamp.position.set(hero.x, 3.8, hero.z + 0.9);
-  lamp.intensity = 17 * (R.st.light / 14) * (1 + R.arts.flash * 3);
-  lamp.distance = R.st.light;
+  const flicker = R.night.gutter > 0 ? 0.25 + 0.75 * Math.abs(Math.sin(R.night.gutter * 17) * Math.sin(R.night.gutter * 7.3)) : 1, reach = R.st.light * (R.night.omen.lamp || 1);
+  lamp.intensity = 17 * (reach / 14) * (1 + R.arts.flash * 3) * flicker;
+  lamp.distance = reach;
   if (R.over) { R.endT -= dt; if (R.endT <= 0 && R.result) { const r = R.result; R.result = null; R.events.end(r); } }
 }

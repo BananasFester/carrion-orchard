@@ -25,11 +25,12 @@ renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color('#1b1517');
-scene.fog = new THREE.Fog('#1b1517', 36, 62);
+const DARK = '#1b1517';
+scene.background = new THREE.Color(DARK);
+scene.fog = new THREE.Fog(DARK, 36, 62);
 export const camera = new THREE.PerspectiveCamera(38, 1, 1, 220);
 const PITCH = THREE.MathUtils.degToRad(53);
-export const view = {base: 26, zoom: 1, at: new V3(), shake: 0};
+export const view = {base: 26, zoom: 1, at: new V3(), shake: 0, haze: 1};   // haze: below 1 the fog stands closer
 
 export function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -49,10 +50,16 @@ export function aim(tx, tz, dt, zoom = 1, snap = false) {
   camera.position.set(view.at.x + sx, Math.sin(PITCH) * d, view.at.z + Math.cos(PITCH) * d + sz);
   camera.lookAt(view.at.x + sx, 0.6, view.at.z + sz);
   view.shake = Math.max(0, view.shake - dt * 1.6);
-  scene.fog.near = d + 8;
-  scene.fog.far = d + 34;
+  scene.fog.near = d + 8 * view.haze - 9 * (1 - view.haze);
+  scene.fog.far = d + 34 * view.haze;
 }
+export function weather(haze = 1, color = DARK) { view.haze = haze; scene.fog.color.set(color); scene.background.set(color); }
 export const shake = v => { view.shake = Math.max(view.shake, v); };
+// is this spot of ground on the screen? more: count this much beyond the edge as well
+export function inView(x, z, more = 0) {
+  const half = view.base * view.zoom * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), dz = z - view.at.z;
+  return Math.abs(x - view.at.x) < half * camera.aspect + more && dz > -1.45 * half - more && dz < 1.05 * half + more;
+}
 
 export const hemi = new THREE.HemisphereLight('#93a2cc', '#2a1c13', 1.65);
 export const moon = new THREE.DirectionalLight('#b8c6ff', 2.0);
@@ -186,6 +193,9 @@ export async function loadAssets(progress) {
     CHARS[n] = {scene: g.scene, clips, height: box.isEmpty() ? 2.4 : box.max.y - Math.min(0, box.min.y)};
     tick();
   }));
+  // the carver and the dead hang on the same bones, so each can use every move the others know
+  const bodies = ['hero', 'minion', 'runner', 'brute', 'caster'].map(n => CHARS[n]), all = Object.assign({}, ...bodies.map(b => b.clips));
+  for (const b of bodies) b.clips = {...all, ...b.clips};
 }
 
 export function prop(name, s = 1) {
@@ -267,7 +277,9 @@ export class Actor {
     this.mixer = new THREE.AnimationMixer(this.root);
     this.cur = {};
     this.cache = {};
+    this.extras = [];
   }
+  own(sprite) { this.extras.push(sprite); return sprite; }   // a glow it carries, let go together with it
   clip(name, part) {
     if (!part) return this.clips[name];
     const key = name + ':' + part;
@@ -297,6 +309,7 @@ export class Actor {
     this.group.parent && this.group.parent.remove(this.group);
     this.mixer.stopAllAction();
     if (this.mat) this.mat.dispose();
+    for (const s of this.extras) s.material.dispose();
     this.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); });   // each copy owns a bone texture
   }
 }

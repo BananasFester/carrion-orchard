@@ -1,11 +1,18 @@
 // The three raid areas, laid out by hand. x runs east, z runs south (toward you).
-// The builder `A` is supplied by raid.js.
+// The builder `A` is supplied by raid.js. Walls, paths and places never move, but who stands there does:
+// A.oneOf draws one of several arrangements, A.some puts out part of a list, and A.lot decides what is in a grave tonight.
+const asleep = {state: 'sleep'}, under = {state: 'under'};
+const guard = face => ({state: 'guard', face}), post = face => ({state: 'still', face}), walks = (x, z) => ({state: 'patrol', to: [x, z]});
 
 const orchard = {
   id: 'orchard', name: 'The Near Orchard', tier: 0,
   blurb: 'Fruit rows, old graves and a crypt nobody has opened. Timber, bone, and whatever the last carver dropped.',
   yields: 'timber · bone · silver',
   bounds: {x0: -27, x1: 27, z0: -31, z1: 31}, start: {x: 0, z: 26},
+  // three ways in: from the south, the west and the east. Your lantern stands wherever you came from
+  doors: [{x: 0, z: 26, out: [0, 1.5], yaw: Math.PI}, {x: -24.6, z: 1.6, out: [-1.4, 0], yaw: Math.PI / 2, post: [0.2, -2.2]}, {x: 24.6, z: -0.6, out: [1.4, 0], yaw: -Math.PI / 2, post: [-0.2, -2.2]}],
+  // the Gravedigger's round, from grave to grave
+  rounds: [[19.4, 12.2], [12.6, 7.8], [4.6, 13.4], [-4.3, 14.8], [-8.2, -22.4], [13.7, -6.9], [23.2, -14.2]],
   look: {base: '#4a3a2e', dark: '22,15,11', light: '104,86,62', tuft: 'rgba(132,116,74,.3)'},
   paint(g, map) {
     const path = 'rgba(150,120,88,.34)';
@@ -14,6 +21,8 @@ const orchard = {
     map.path([[0, 12], [9, 11], [17, 9]], 1.8, path);
     map.path([[-1, -2], [-9, -6], [-16, -8]], 1.8, path);
     map.path([[1, -9], [9, -11], [17, -12]], 1.8, path);
+    map.path([[-27, 1.6], [-16, 2.6], [-9, 4.7], [-1, 5]], 1.8, path);
+    map.path([[27, -0.6], [17, 0.2], [8, 0.1], [0, 0]], 1.8, path);
     map.patch(2, -4, 5, 'rgba(20,10,10,.35)');
     map.patch(0, -25, 8, 'rgba(10,8,12,.45)');
     map.patch(-17, -8, 5, 'rgba(160,128,80,.22)');
@@ -24,24 +33,37 @@ const orchard = {
     A.rim(['h-tree_dead_large', 'h-tree_pine_orange_medium', 'h-tree_dead_medium', 'h-tree_pine_orange_large', 'h-tree_pine_yellow_medium']);
 
     // the way in
-    A.exit(0, 27.5);
+    A.exit();
     for (const sx of [-1, 1]) {
       A.prop('h-fence', sx * 4.2, 24.2, 1, 0, {box: [2, 0.25]});
       A.prop('h-fence_broken', sx * 8.3, 24.4, 1, 0.08 * sx, {box: [2, 0.25]});
       A.prop('h-post_skull', sx * 2.1, 24.2, 0.9, 0, {r: 0.25});
     }
-    A.node('timber', -6.5, 20.5);
+    A.prop('h-post_skull', -22.6, 3.7, 0.9, 1.4, {r: 0.25});
+    A.prop('h-post_skull', 22.6, -2.9, 0.9, -1.4, {r: 0.25});
+    A.some(5, [[-6.5, 20.5], [21.5, 25], [-14, 8.5], [-21, -4.5], [-13, -13.5], [-22.5, -13], [10.5, 17.5], [-23, 21]].map(([x, z]) => () => A.node('timber', x, z)));
+    A.some(3, [[-3.6, -18.5], [7, -16.5], [10, -28.5], [-24, 17], [12, 1.2]].map(([x, z]) => () => A.node('bone', x, z)));
+    A.some(2, [[24.5, -7.5], [12.5, -19], [-9, -28], [-25, -20]].map(([x, z]) => () => A.node('stone', x, z)));
     A.remains(5, 19.5, 2.2, {c: [6, 12], tonic: 1}, 'cart');
     for (const [x, z, ry] of [[-4, 16.5, 0.1], [-6.2, 16.8, -0.2], [4.5, 15, 0.15], [7.3, 15.6, -0.1]]) A.prop('h-gravemarker_A', x, z, 1.1, ry, {r: 0.35});
-    A.enemy('minion', -2.5, 12.5, {state: 'guard', face: 0.2});
+    A.oneOf('lane', [
+      () => { A.enemy('minion', -2.5, 12.5, guard(0.2)); A.enemy('minion', 1.6, 10.4, asleep); },
+      () => { A.enemy('husk', -6.8, 12.4, post(0.5)); A.enemy('husk', 6.4, 11.6, post(-0.4)); },
+      () => { A.enemy('minion', 0.7, 14.6, under); A.enemy('minion', -1.9, 9.4, under); },
+    ]);
 
     // gourd patch
     A.poi('gourds', 'The Gourd Patch', 17, 23, 6);
     for (let i = 0; i < 16; i++) A.prop(['h-pumpkin_orange', 'h-pumpkin_orange_small', 'h-pumpkin_yellow_small'][i % 3], 13 + r() * 9, 20 + r() * 7, 0.8 + r() * 0.3, r() * 6, {r: 0.35});
     A.prop('h-pumpkin_orange_jackolantern', 18, 22.5, 0.9, -0.4, {r: 0.6});
     A.light(18, 0.9, 23.2, {i: 9, size: 2});
-    A.node('timber', 21.5, 25);
     A.trunk(15.5, 25.5, 0.3, {c: [8, 16], t: [2, 4]});
+    A.note('count', 22.6, 21.6);
+    A.oneOf('gourds', [
+      () => { A.enemy('husk', 13.4, 20.4, post(-0.6)); A.enemy('husk', 20.6, 19.6, post(0.3)); },
+      () => { A.enemy('minion', 15.9, 23.3, under); A.enemy('minion', 20.2, 22.4, under); A.enemy('minion', 18.4, 26.4, under); },
+      () => { A.enemy('runner', 16.3, 21.4, asleep); A.enemy('runner', 20.8, 24.4, asleep); A.enemy('husk', 23.2, 18.8, post(-0.2)); },
+    ]);
 
     // the hanged man's cart
     A.poi('hanged', "The Hanged Man's Cart", -18, 12, 6.5);
@@ -50,10 +72,12 @@ const orchard = {
     A.prop('d-box_small_decorated', -19.6, 13.2, 0.7, 0.4, {r: 0.6});
     A.prop('d-barrel_large', -15.3, 14, 0.55, 0, {r: 0.55});
     A.chest(-20.5, 12, 1.2, {gear: 0, c: [10, 18]});
-    A.node('timber', -14, 8.5);
-    A.enemy('minion', -18.5, 10.5, {state: 'sleep'});
-    A.enemy('minion', -16, 13, {state: 'sleep'});
-    A.enemy('minion', -13, 12, {state: 'guard', face: 1.6});
+    A.oneOf('hanged', [
+      () => { A.enemy('minion', -18.5, 10.2, asleep); A.enemy('minion', -16, 13, asleep); A.enemy('minion', -13, 12, guard(1.6)); },
+      () => { A.enemy('minion', -18.6, 13.4, under); A.enemy('minion', -18, 10, under); A.enemy('runner', -14.4, 15.4, guard(0.8)); },
+      () => { A.enemy('husk', -22, 10.4, post(1)); A.enemy('minion', -13, 12.6, walks(-22, 15.6)); },
+      () => { A.enemy('caster', -22.4, 13.6, guard(1.4)); A.enemy('minion', -15.4, 10, guard(1.2)); },
+    ]);
 
     // widow's row
     A.poi('widows', "Widow's Row", 18, 10, 7);
@@ -62,14 +86,18 @@ const orchard = {
       if ((row === 1 && i === 2) || (row === 0 && i === 0) || (row === 2 && i === 3)) continue;
       A.prop(row === 2 ? 'h-gravestone' : 'h-gravemarker_B', x, z - 0.6, row === 2 ? 0.8 : 1.1, r() * 0.3 - 0.15, {r: 0.4, rz: r() * 0.2 - 0.1});
     }
-    A.grave(19.3, 9.7, 0.1, {c: [12, 22], b: [2, 3]}, 'widowrow');
-    A.grave(12.5, 5.5, -0.15, 'skeleton');
-    A.grave(22.7, 13.9, 0.05, {gear: 0});
-    A.coffin(24, 6.5, 0.5, {b: [3, 5], c: [4, 9]});
+    A.grave(19.3, 9.7, 0.1, A.lot({c: [12, 22], b: [2, 3]}), 'widowrow');
+    A.grave(12.5, 5.5, -0.15, A.lot({c: [8, 14]}));
+    A.grave(22.7, 13.9, 0.05, A.lot({gear: 0}));
+    A.coffin(24, 6.5, 0.5, A.lot({b: [3, 5], c: [4, 9]}));
     A.prop('h-candle_triple', 20.6, 10, 1, 0, {});
     A.light(20.6, 1, 10.2, {i: 6, size: 1.6});
-    A.enemy('minion', 12, 14, {state: 'patrol', to: [24, 15]});
-    A.enemy('minion', 24, 9, {state: 'patrol', to: [13, 1.5]});
+    A.oneOf('widows', [
+      () => { A.enemy('minion', 12, 14.4, walks(24, 15.6)); A.enemy('minion', 21.6, 8.2, walks(13, 1.5)); A.enemy('minion', 15.6, 11.6, asleep); },
+      () => { A.enemy('caster', 17.6, 7.2, guard(0.2)); A.enemy('minion', 14.4, 11.8, asleep); A.enemy('minion', 21.4, 11.6, asleep); },
+      () => { for (const [x, z] of [[17.6, 12.4], [21, 12.6], [19.2, 13.6]]) A.enemy('minion', x, z, guard(Math.PI)); },   // a burial. They stand with their backs to you
+      () => { A.enemy('runner', 23.6, 9.6, walks(13, 7.6)); A.enemy('minion', 17.7, 11.7, under); },
+    ]);
 
     // the woodcutter's camp
     A.poi('camp', "The Woodcutter's Camp", -17, -8, 6.5);
@@ -78,13 +106,13 @@ const orchard = {
     A.prop('m-resource_lumber', -13.5, -10.5, 4, 0.4, {r: 0.8});
     A.prop('h-lantern_standing', -16.8, -7.8, 1.4, 0, {r: 0.3});
     A.light(-16.8, 1.4, -7.6, {i: 13, size: 2.4});
-    A.node('timber', -21, -4.5);
-    A.node('timber', -13, -13.5);
-    A.node('timber', -22.5, -13);
     A.chest(-19, -5.5, -0.5, {tonic: 1, t: [4, 7], c: [6, 12]});
-    A.enemy('runner', -14, -6, {state: 'guard', face: 1.2});
-    A.enemy('runner', -21, -12, {state: 'guard', face: 0.4});
-    A.enemy('minion', -18, -9, {state: 'sleep'});
+    A.oneOf('camp', [
+      () => { A.enemy('runner', -14, -6, guard(1.2)); A.enemy('runner', -21, -12, guard(0.4)); A.enemy('minion', -18, -9, asleep); },
+      () => { A.enemy('brute', -16.4, -9.8, asleep); A.enemy('minion', -21.6, -7.4, asleep); },   // whoever used to cut the wood, by the fire
+      () => { A.enemy('husk', -14.6, -4.8, post(-0.9)); A.enemy('husk', -22.4, -8.6, post(0.9)); A.enemy('minion', -18.2, -7.2, under); },
+      () => { A.enemy('runner', -13, -4, walks(-22.6, -3.4)); A.enemy('minion', -18.4, -9.4, guard(0.4)); },
+    ]);
 
     // the weeping shrine
     A.poi('shrine', 'The Weeping Shrine', 2, -4, 5);
@@ -96,6 +124,12 @@ const orchard = {
     A.prop('h-candle_triple', 3.8, -4.3, 0.9, 0.5);
     A.prop('h-candle_triple', 1.2, -4.2, 0.9, -0.5);
     A.light(2.5, 1.3, -4.2, {i: 10, size: 2.2, c: '#ffc06a'});
+    A.oneOf('shrine', [
+      () => {},
+      () => { A.enemy('minion', 0.2, -7.8, asleep); A.enemy('minion', 5.4, -7.6, asleep); },
+      () => { A.enemy('caster', 2.4, -8.8, guard(Math.PI)); },   // it prays too
+      () => { A.enemy('minion', 1.2, -2.2, under); A.enemy('minion', 4.2, -2.6, under); },
+    ]);
 
     // the rotting rows
     A.poi('rows', 'The Rotting Rows', 0, -14, 6);
@@ -104,11 +138,12 @@ const orchard = {
       if (Math.abs(x) > 8 && z < -8 && z > -14) continue;
       A.tree(x + r() * 0.8 - 0.4, z + r() * 1 - 0.5, 0.9 + r() * 0.4, z < -8);
     }
-    A.enemy('minion', -3, -13, {state: 'sleep'});
-    A.enemy('minion', 3.5, -16, {state: 'sleep'});
-    A.enemy('minion', -6.8, -17, {state: 'sleep'});
-    A.node('bone', -3.6, -18.5);
-    A.node('bone', 7, -16.5);
+    A.oneOf('rows', [
+      () => { A.enemy('minion', -3, -13, asleep); A.enemy('minion', 3.5, -16, asleep); A.enemy('minion', -6.8, -17, asleep); },
+      () => { A.enemy('husk', -7.2, -12.6, post(0.4)); A.enemy('husk', 7.3, -13.4, post(-0.4)); A.enemy('husk', -2.6, -17.6, post(0)); },
+      () => { A.enemy('runner', -7.2, -6, walks(-7.2, -17.4)); A.enemy('runner', 7.3, -17, walks(7.3, -8)); },
+      () => { A.enemy('minion', 0.4, -11.6, under); A.enemy('minion', -1.4, -15.8, under); A.enemy('minion', 3.2, -13.8, guard(0.5)); },
+    ]);
     A.remains(-7.5, -3, -0.7, {b: [3, 4], c: [4, 8]});
     A.note('nails', 7.4, -1.4);
 
@@ -120,16 +155,17 @@ const orchard = {
     A.prop('h-post_lantern', 16, -10.4, 1, 1.2, {r: 0.25});
     A.light(16.6, 2.7, -10, {i: 12, size: 2.6});
     A.trunk(21.5, -12.2, -0.9, {key: 'crypt', c: [8, 14]}, 'sexton');
-    A.grave(13.5, -9, 0.2, {s: [3, 5]});
-    A.grave(23.5, -16.5, -0.2, 'skeleton');
-    A.node('stone', 24.5, -7.5);
-    A.node('stone', 12.5, -19);
-    A.enemy('minion', 17, -10.5, {state: 'guard', face: -0.6});
-    A.enemy('runner', 22, -17, {state: 'guard', face: -0.2});
+    A.grave(13.5, -9, 0.2, A.lot({s: [3, 5]}));
+    A.grave(23.5, -16.5, -0.2, A.lot({c: [8, 14], tonic: 1}));
+    A.oneOf('sexton', [
+      () => { A.enemy('minion', 17, -10.5, guard(-0.6)); A.enemy('runner', 22, -17, guard(-0.2)); },
+      () => { A.enemy('caster', 15.4, -12.8, guard(-0.4)); A.enemy('minion', 20.4, -10.4, under); A.enemy('minion', 22.6, -13, under); },
+      () => { A.enemy('runner', 14.4, -12.4, asleep); A.enemy('runner', 20.6, -9.6, asleep); A.enemy('minion', 24, -12, guard(-1.2)); },
+    ]);
 
     // the old crypt
     A.poi('crypt', 'The Old Crypt', 0, -23, 7);
-    A.crypt(0, -28, 0, {chest: {key: 'chapel', gear: 0, c: [20, 30], h: 1}, note: 'crypt'});
+    A.crypt(0, -28, 0, {chest: {key: 'chapel', gear: 0, c: [20, 30], h: 1}, note: 'crypt', out: [['minion', 'runner', 'minion'], ['brute'], ['runner', 'runner'], ['caster', 'minion', 'caster']]});
     for (const sx of [-1, 1]) {
       A.prop('h-fence', sx * 6.5, -21, 1, 0, {box: [2, 0.25]});
       A.prop('h-fence_pillar', sx * 4.3, -21, 1.1, 0, {r: 0.3});
@@ -137,11 +173,11 @@ const orchard = {
       A.light(sx * 3.6, 1.3, -24.6, {i: 9, size: 2, c: '#ffb060'});
       for (let i = 0; i < 3; i++) A.prop('h-gravestone', sx * (8 + i * 2.2), -25 - (i % 2) * 2.5, 0.85, r() * 0.4 - 0.2, {r: 0.55});
     }
-    A.node('stone', -9, -28);
-    A.node('bone', 10, -28.5);
-    A.enemy('brute', 0, -21.5, {state: 'guard', face: 0});
-    A.enemy('minion', -8, -24, {state: 'sleep'});
-    A.enemy('minion', 8.5, -23.5, {state: 'sleep'});
+    A.oneOf('crypt', [
+      () => { A.enemy('brute', 0, -21.5, guard(0)); A.enemy('minion', -8, -23.4, asleep); A.enemy('minion', 8.5, -23, asleep); },
+      () => { A.enemy('caster', -5.6, -24, guard(0.4)); A.enemy('caster', 5.6, -24, guard(-0.4)); A.enemy('minion', 0, -21.6, guard(0)); },
+      () => { A.enemy('brute', 1.4, -22.6, asleep); A.enemy('runner', -9, -22.2, walks(9, -22.2)); },
+    ]);
 
     // loose dressing
     for (let i = 0; i < 90; i++) {
@@ -172,7 +208,7 @@ const chapel = {
   build(A) {
     const r = A.rand;
     A.rim(['h-tree_dead_large', 'h-tree_dead_medium', 'h-tree_pine_orange_small']);
-    A.exit(0, 26.5);
+    A.exit();
     A.poi('porch', 'The Broken Porch', 0, 18, 5);
     for (const sx of [-1, 1]) {
       A.prop('d-pillar_decorated', sx * 3.6, 16, 0.9, 0, {r: 0.9});
@@ -185,6 +221,11 @@ const chapel = {
     A.node('stone', -15, 20);
     A.node('stone', 16, 24);
     A.remains(-11, 24, 0.5, {tonic: 1, c: [6, 12]});
+    A.oneOf('porch', [
+      () => { A.enemy('minion', 1.4, 16.8, guard(0)); },
+      () => { A.enemy('minion', -3.4, 18.6, under); A.enemy('minion', 2.6, 17.4, under); A.enemy('minion', -10.4, 20.8, under); },
+      () => { A.enemy('runner', -9, 17, walks(9, 17)); A.enemy('minion', 12, 20.4, asleep); },
+    ]);
 
     // outer and inner walls (door gaps left open)
     A.run(-9, 14, -3, 14); A.run(3, 14, 9, 14);
@@ -207,25 +248,29 @@ const chapel = {
       A.light(sx * 6.4, 1, -8.8, {i: 9, size: 1.8});
     }
     A.note('hymn', 1.6, 1);
-    A.enemy('minion', -2, 2, {state: 'sleep'});
-    A.enemy('minion', 3, -3, {state: 'sleep'});
-    A.enemy('minion', 0, -8, {state: 'patrol', to: [0, 9]});
+    A.oneOf('nave', [
+      () => { A.enemy('minion', -2, 2, asleep); A.enemy('minion', 3, -3, asleep); A.enemy('minion', 0, -8, walks(0, 9)); },
+      () => { for (const [x, z] of [[-3.6, 5.2], [3.8, 5.2], [-3.8, -1.2]]) A.enemy('minion', x, z, guard(Math.PI)); A.enemy('caster', 0, -9, guard(0)); },   // a service
+      () => { A.enemy('runner', -6, 10, walks(-6, -6)); A.enemy('runner', 6, -6, walks(6, 10)); },
+    ]);
 
     // coffin cloister (west)
     A.poi('cloister', 'The Coffin Cloister', -15.5, -1, 6);
-    A.coffin(-19.5, 5, 0, {b: [3, 5]});
-    A.coffin(-19.5, -1, 0, 'skeleton');
-    A.coffin(-19.5, -7, 0, {gear: 1});
+    A.coffin(-19.5, 5, 0, A.lot({b: [3, 5]}));
+    A.coffin(-19.5, -1, 0, A.lot({c: [8, 14]}));
+    A.coffin(-19.5, -7, 0, A.lot({gear: 1}));
     A.coffin(-13, 6, 1.57, {c: [15, 25]}, 'cloister');
-    A.coffin(-13, -8, 1.57, 'skeleton');
+    A.coffin(-13, -8, 1.57, A.lot({b: [2, 4], c: [6, 12]}));
     for (const z of [8, 2, -4, -10]) A.prop('d-shelf_small_candles', -20.9, z, 1.4, 1.57, {y: 1.2});
     A.prop('h-candle_triple', -16, 1, 1.2, 0);
     A.light(-16, 1.2, 1.2, {i: 11, size: 2});
     A.node('bone', -11, -1);
     A.node('stone', -19, 8.2);
-    A.enemy('caster', -18, 2, {state: 'guard', face: 1.6});
-    A.enemy('minion', -13, -2, {state: 'guard', face: 1.6});
-    A.enemy('runner', -17, -9, {state: 'sleep'});
+    A.oneOf('cloister', [
+      () => { A.enemy('caster', -18, 2, guard(1.6)); A.enemy('minion', -13, -2, guard(1.6)); A.enemy('runner', -17, -9, asleep); },
+      () => { A.enemy('runner', -14, 3, asleep); A.enemy('runner', -17.4, -4, asleep); A.enemy('caster', -15, -10, guard(0)); },
+      () => { A.enemy('brute', -15.6, -3, asleep); A.enemy('minion', -12, 4, walks(-17.6, 8)); },
+    ]);
 
     // the ossuary (east)
     A.poi('ossuary', 'The Ossuary', 15.5, -1, 6);
@@ -238,17 +283,20 @@ const chapel = {
     A.chest(20, 7.5, -1.6, {gear: 1, c: [10, 20]});
     A.prop('h-skull_candle', 14, -4, 1.1, 0.4, {r: 0.4});
     A.light(14, 1.4, -3.8, {i: 11, size: 2, c: '#ff9a50'});
-    A.enemy('minion', 14, 5, {state: 'sleep'});
-    A.enemy('minion', 17, 0, {state: 'sleep'});
-    A.enemy('caster', 18, -5, {state: 'guard', face: -1.6});
-    A.enemy('runner', 12, -9, {state: 'guard', face: -1.2});
+    A.oneOf('ossuary', [
+      () => { A.enemy('minion', 14, 5, asleep); A.enemy('minion', 17, 0, asleep); A.enemy('caster', 18, -5, guard(-1.6)); A.enemy('runner', 12, -9, guard(-1.2)); },
+      () => { A.enemy('runner', 11, 7, walks(17, 4)); A.enemy('runner', 18, -8, walks(12, -4)); A.enemy('minion', 15, 1, asleep); },
+      () => { for (const [x, z] of [[13, 5], [16, 2.4], [14.6, -7.4], [18, -2]]) A.enemy('minion', x, z, asleep); A.enemy('caster', 20, 3, guard(-1.4)); },
+    ]);
 
     // the choir and the Tallyman's alcove
     A.poi('choir', 'The Choir', 0, -17, 5.5);
     A.shrine(0, -19.5);
     A.enemy('brute', 0, -16, {state: 'guard', face: 0, name: 'The Choirmaster'});
-    A.enemy('caster', -6, -19, {state: 'guard', face: 0.5});
-    A.enemy('caster', 6, -19, {state: 'guard', face: -0.5});
+    A.oneOf('choir', [
+      () => { A.enemy('caster', -6, -19, guard(0.5)); A.enemy('caster', 6, -19, guard(-0.5)); },
+      () => { A.enemy('runner', -6, -14, guard(0.5)); A.enemy('runner', 6, -14, guard(-0.5)); A.enemy('caster', 5.6, -20, guard(-0.4)); },
+    ]);
     A.poi('alcove', "The Tallyman's Alcove", 0, -27, 5);
     A.prop('d-table_medium_decorated_A', -3.8, -28.2, 1, 0.2, {r: 1});
     for (const sx of [-1, 1]) {
@@ -257,6 +305,11 @@ const chapel = {
       A.light(sx * 4, 2, -28.5, {i: 9, size: 1.8, c: '#ff8a50'});
     }
     A.chest(2.8, -28.4, -0.2, {key: 'mill', gear: 1, h: 1, c: [20, 35]}, 'ledger');
+    A.oneOf('alcove', [
+      () => { A.enemy('minion', -2.4, -25.6, guard(0)); A.enemy('minion', 4.6, -26, guard(-0.6)); },
+      () => { A.enemy('runner', 5.6, -25.4, asleep); A.enemy('runner', -5.8, -25.8, asleep); },
+      () => { A.enemy('caster', 0, -29.4, guard(0)); },
+    ]);
     A.node('stone', -7, -24.5);
     A.node('stone', 7, -24.5);
 
@@ -284,7 +337,7 @@ const mill = {
   build(A) {
     const r = A.rand;
     A.rim(['h-tree_dead_large', 'h-tree_dead_medium', 'm-trees_B_small', 'h-tree_dead_large']);
-    A.exit(-2, 27);
+    A.exit();
     // the ponds
     A.water(12, 18, 20, 13);
     A.water(-19, 17, 11, 12);
@@ -297,8 +350,11 @@ const mill = {
     A.prop('h-post_lantern', -4.8, 15, 1.1, -0.4, {r: 0.25});
     A.light(-5.2, 3, 15.8, {i: 13, size: 2.8, c: '#ffc27a'});
     A.remains(-11.5, 12.5, 1.1, {tonic: 1, c: [10, 18]});
-    A.enemy('runner', -8, 6, {state: 'guard', face: 0.3});
-    A.enemy('runner', -11, 4, {state: 'sleep'});
+    A.oneOf('sluice', [
+      () => { A.enemy('runner', -8, 6, guard(0.3)); A.enemy('runner', -11, 4, asleep); },
+      () => { A.enemy('minion', -5.4, 10.6, under); A.enemy('minion', -8.6, 7.6, under); A.enemy('caster', -10.4, 2.6, guard(0.4)); },
+      () => { A.enemy('brute', -8.6, 5.4, guard(0.3)); },
+    ]);
 
     A.poi('boats', 'The Sunk Stores', 16, 8, 6.5);
     for (const [x, z] of [[14, 6], [19, 9.5], [21.5, 5.5]]) A.prop('d-barrel_large', x, z, 0.65, r() * 6, {r: 0.7});
@@ -307,9 +363,11 @@ const mill = {
     A.trunk(22.5, 10, -1.3, {t: [8, 12], tonic: 1});
     A.node('timber', 11, 4);
     A.node('timber', 23, 1);
-    A.enemy('minion', 15, 9, {state: 'sleep'});
-    A.enemy('minion', 17.5, 6.5, {state: 'sleep'});
-    A.enemy('caster', 20, 1, {state: 'guard', face: -0.9});
+    A.oneOf('boats', [
+      () => { A.enemy('minion', 15, 9, asleep); A.enemy('minion', 17.5, 6.5, asleep); A.enemy('caster', 20, 1, guard(-0.9)); },
+      () => { A.enemy('runner', 13, 2, walks(22, 3)); A.enemy('runner', 16.6, 9.6, asleep); },
+      () => { A.enemy('minion', 17, 6.6, under); A.enemy('minion', 21, 8, under); A.enemy('caster', 12, 1, guard(-0.4)); A.enemy('minion', 15.4, 3, guard(-1)); },
+    ]);
 
     A.poi('lots', 'The House of Lots', -18, -5, 6.5);
     A.prop('m-building_home_A', -21, -7, 4.6, 0.7, {box: [2, 2.1]});
@@ -319,11 +377,13 @@ const mill = {
     A.note('miller', -18.6, -3.6);
     A.trunk(-22.5, -2, 1.1, {c: [30, 45], gear: 2});
     A.grave(-13.5, -13.5, 0.3, {h: 1});
-    A.grave(-23, 4, -0.2, 'skeleton');
+    A.grave(-23, 4, -0.2, A.lot({c: [14, 24]}));
     A.node('bone', -13, -6);
-    A.enemy('brute', -15.5, -5, {state: 'guard', face: 1.4});
-    A.enemy('minion', -20, 0, {state: 'guard', face: 0.9});
-    A.enemy('caster', -23, -10, {state: 'guard', face: 1.2});
+    A.oneOf('lots', [
+      () => { A.enemy('brute', -15.5, -5, guard(1.4)); A.enemy('minion', -20, 0, guard(0.9)); A.enemy('caster', -23, -10, guard(1.2)); },
+      () => { for (const [x, z] of [[-17.2, -1.8], [-20.4, -1.6], [-18.8, 0.4]]) A.enemy('minion', x, z, guard(Math.PI)); A.enemy('caster', -14, -8.4, guard(1.4)); },   // they are still drawing
+      () => { A.enemy('runner', -13, -2, walks(-22, 1.4)); A.enemy('brute', -18.6, -1.6, asleep); },
+    ]);
 
     A.poi('wheel', 'The Stopped Wheel', 13, -9, 6);
     A.prop('m-building_watermill', 16.5, -10.5, 4.4, -1.2, {box: [2.4, 2.6], y: 0});
@@ -331,8 +391,10 @@ const mill = {
     A.node('stone', 13, -16.5);
     A.node('stone', 8.5, -2.5);
     A.coffin(11, -6, 0.4, {b: [4, 7], h: 1});
-    A.enemy('runner', 9, -8, {state: 'patrol', to: [14, -1]});
-    A.enemy('minion', 12, -13, {state: 'sleep'});
+    A.oneOf('wheel', [
+      () => { A.enemy('runner', 9, -8, walks(14, -1)); A.enemy('minion', 12, -13, asleep); },
+      () => { A.enemy('caster', 9, -11, guard(-0.8)); A.enemy('minion', 11.4, -3.6, under); A.enemy('minion', 9.4, -5.8, under); },
+    ]);
 
     // the yard
     A.poi('yard', "The Miller's Yard", 0, -19, 8);

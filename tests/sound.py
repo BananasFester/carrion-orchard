@@ -41,8 +41,8 @@ async def effects(p):
     check('each one plays when asked', all(heard.get(n) for n in pack[0]), str([n for n in pack[0] if not heard.get(n)]))
     check('and is let go again', await until(lambda s: s['voices'] == 0), f"{(await state())['voices']} still going")
     # a file that is cut short or empty shows in its length
-    long = await ev('''Promise.all([...['hearth','candle','rows','nave','wheel','lots'].map(n=>'music/'+n),...['wind','hollow','water','hearth','fire','fight'].map(n=>'loops/'+n)].map(n=>new Promise(ok=>{const a=new Audio('./audio/'+n+'.mp3'); a.onloadedmetadata=()=>ok([n,Math.round(a.duration*10)/10]); a.onerror=()=>ok([n,0])})))''')
-    turns = {'wind': 24, 'hollow': 20, 'water': 16, 'hearth': 20, 'fire': 6, 'fight': 16}
+    long = await ev('''Promise.all([...['hearth','candle','rows','nave','wheel','lots'].map(n=>'music/'+n),...['wind','hollow','water','hearth','fire','fight','dread'].map(n=>'loops/'+n)].map(n=>new Promise(ok=>{const a=new Audio('./audio/'+n+'.mp3'); a.onloadedmetadata=()=>ok([n,Math.round(a.duration*10)/10]); a.onerror=()=>ok([n,0])})))''')
+    turns = {'wind': 24, 'hollow': 20, 'water': 16, 'hearth': 20, 'fire': 6, 'fight': 16, 'dread': 16}
     check('every piece and loop has its full length', all((70 < d < 200) if n.startswith('music') else (turns[n[6:]] + 0.1 < d < turns[n[6:]] + 1.5) for n, d in long), str(long))
     # a call or an alarm: the phone takes the sound away, and the game goes on without it
     await ev('window.ctx.suspend()'); await until(lambda s: s['state'] == 'suspended')

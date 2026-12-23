@@ -3,7 +3,8 @@ import {THREE, V3, CHARS, TEX, canvasTexture, prop, glow, blob, rand, clamp, cal
 import {G} from './items.js';
 import {SKILLS, rank} from './skills.js';
 import {hero} from './hero.js';
-import {R, awake, hittable, girth, blocked, hurtEnemy, blind, grip, bake} from './raid.js';
+import {R, blocked, hurtEnemy, bake} from './raid.js';
+import {awake, hittable, girth, blind, grip} from './dead.js';
 import {sfx, hold} from './audio.js';
 
 // cd: seconds until each ability is back. busy: the hands are taken, so the blade waits
@@ -71,6 +72,7 @@ function spot(range, ahead) {
   if (e) hero.yaw = Math.atan2(e.x - hero.x, e.z - hero.z);
   return e ? {x: e.x, z: e.z} : {x: hero.x + Math.sin(hero.yaw) * ahead, z: hero.z + Math.cos(hero.yaw) * ahead};
 }
+const deaf = new Set(['sleep', 'rise', 'down']);   // a flare or a hand on the ankle means nothing to these
 const within = (x, z, r) => R.enemies.filter(e => hittable(e) && Math.hypot(e.x - x, e.z - z) < r + girth(e));
 const act = (clip, speed, busy) => { hero.actor.play(clip, {part: 'up', once: true, speed, fade: 0.05, restart: true}); R.arts.busy = busy; };
 
@@ -105,7 +107,7 @@ const DO = {
     const light = unclipped(glow(hero.x, 1.7, hero.z, 2, '#ffe2a0', calm ? 0.35 : 0.9));
     R.root.add(ring, light);
     A.rings.push({ring, light, t: 0, r: 5.5, bright: light.material.opacity});
-    for (const e of within(hero.x, hero.z, 5.5)) if (e.state !== 'sleep' && e.state !== 'rise' && !blocked(hero.x, hero.z, e.x, e.z)) blind(e, seconds);
+    for (const e of within(hero.x, hero.z, 5.5)) if (!deaf.has(e.state) && !blocked(hero.x, hero.z, e.x, e.z)) blind(e, seconds);
     sfx('flare');
   },
   oil(power) {
@@ -292,7 +294,7 @@ function reach(g, dt) {
   });
   g.m.instanceMatrix.needsUpdate = true;
   if (left > 0.1) for (const e of within(g.x, g.z, 2.5)) {   // whoever walks in is caught as well, once
-    if (g.held.has(e) || e.state === 'sleep' || e.state === 'rise') continue;
+    if (g.held.has(e) || deaf.has(e.state)) continue;
     g.held.add(e);
     grip(e, left);
   }

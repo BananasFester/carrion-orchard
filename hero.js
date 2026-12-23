@@ -1,15 +1,13 @@
 // The carver: model, carried weapon and walking.
-import {Actor, CHARS, PROPS, scene, clamp, turn, pushOut} from './core.js';
+import {Actor, PROPS, scene, clamp, turn, pushOut} from './core.js';
 import {WEAPONS} from './items.js';
 import {sfx} from './audio.js';
 
 // floor: which footstep to use. twist: extra turn on top of the heading, for the Reaping Turn
 export const hero = {actor: null, x: 0, z: 0, yaw: Math.PI, twist: 0, moving: false, sneak: false, weapon: null, floor: 'step', stride: 0};
-const LENT = {caster: ['Spellcast_Shoot', 'Spellcast_Raise']};   // moves the carver learned from the dead: every model shares one skeleton
 
 export function spawnHero(x, z, yaw, weapon) {
   if (hero.actor) hero.actor.dispose();
-  for (const [from, names] of Object.entries(LENT)) for (const n of names) CHARS.hero.clips[n] = CHARS[from].clips[n];
   hero.actor = new Actor('hero', {height: 2.05});
   Object.assign(hero, {x, z, yaw, twist: 0, moving: false, sneak: false, held: null, stride: 0});
   scene.add(hero.actor.group);

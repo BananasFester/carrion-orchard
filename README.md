@@ -57,7 +57,9 @@ The satchel holds what you wear, what you have learned, the notes you have found
 | `icons.js` | Drawn icons for gear, skills and buttons |
 | `village.js` | The walkable village, build mode, the gate |
 | `areas.js` | The three raid maps |
-| `raid.js` | Enemies, combat, looting, the raid map |
+| `raid.js` | Building a raid, combat, looting, the raid map |
+| `dead.js` | Everything that walks out there: what it does, how it strikes, how it is warned of |
+| `night.js` | What kind of night it is, and how the place wakes up around you |
 | `hero.js` | The player character |
 | `m/` | Models and textures |
 | `audio/` | Finished music, loops and effects |
@@ -75,12 +77,13 @@ The satchel holds what you wear, what you have learned, the notes you have found
 pip install -r tests/requirements.txt
 python -m playwright install chromium
 python tests/flows.py                      # the whole loop once
+python tests/nights.py                     # no two raids alike, every blow can be seen coming, the hunt
 python tests/touch.py                      # real touch events
 python tests/saves.py                      # old and missing saves
 python tests/gear.py                       # finding, wearing and selling gear
 python tests/skills.py                     # levels, and what each ability does
 python tests/sound.py                      # every sound loads, plays and stays below clipping
-python tests/balance.py none orchard 0.6   # a bot fights: gear, area, skill
+python tests/balance.py none orchard 0.6 5 # a bot walks whole raids: gear, area, skill, how many
 ```
 
 They run headless with software rendering. Each is its own process, so you can run them side by side. Screenshots land in `tests/shots/`.

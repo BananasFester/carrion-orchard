@@ -1,7 +1,13 @@
 """The music, written out note by note. Builds audio/music/*.mp3 (see README.md, "Rebuild the sound").
 
-Notation: A4:1.5 is a note and its length in beats, r is a rest, | ends a bar. One tune runs through all of it
-but the lullaby: A D E F, first heard in "Two Beds". It comes back in brass when the Miller draws his lots.
+Notation: A4:1.5 is a note and its length in beats, r is a rest, | ends a bar, D3+A3 is two notes at once and
+A3~G3 slides from one to the other. One tune runs through all of it: A D Eb F, a step up that is always a
+semitone too small. In the village the men hum it over a grave. In the Orchard somebody begins it and
+something else goes on. It is never allowed to end, except when the Miller draws his lots.
+
+What keeps it grim, and has to stay: low voices, a semitone or a tritone nearly always sounding, no chimes, no
+harp, no cheerful thirds, no cadence that comes home, and silence. A phone loses everything under about 300 Hz,
+so whatever carries the dread also has to have a voice above that. grim.py measures it.
 """
 import json
 import sys
@@ -10,292 +16,460 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 import lib
-from lib import Score
+from lib import Score, pitch
+
+OUT_OF_TUNE = 14   # cents, for bellows, old organs and tired strings
+
+
+def strike(s, stem, beat, level, speed):
+    """A dull blow: the weight of one recording and the slap of another, which is the part a phone can play."""
+    s.cut(stem, beat, 'impact_punch_medium_001', 0, 0.4, speed, level, 0.003, 0.2, hp=45)
+    s.cut(stem, beat, 'impact_soft_heavy_000', 0, 0.45, speed * 0.75, level - 4, 0.003, 0.25, hp=40)
 
 
 def hearth():
-    """The village. A ballad in D minor that keeps reaching for F major and falling back."""
-    s = Score('hearth', 'Two Beds', 80, 3, 11)
-    s.stem('recorder', 74, role=0, pan=-0.12, send=0.5)
-    s.stem('violin', 40, role=0, pan=0.18, send=0.5)
-    s.stem('whistle', 75, 24, role=-1, pan=-0.1, send=0.5)
-    s.stem('solo', 42, role=0, pan=0.05, send=0.45)
-    s.stem('second', 74, role=-6, pan=-0.3, send=0.5)
-    s.stem('cello', 42, role=-6, pan=0.3, send=0.4)
-    s.stem('harp', 46, role=-7, pan=-0.25, send=0.35)
-    s.stem('strings', 49, role=-12, send=0.45)
-    s.stem('bass', 43, role=-10, send=0.2)
-    s.stem('celeste', 8, role=-12, pan=0.35, send=0.5)
-    s.chords(0, 'Dm | C | Bb | A')
-    s.chords(4, 'Dm | Dm | C | Am | Bb | F | Gm | A')
-    s.chords(12, 'Dm | Dm | C | Am | Bb | F | Gm:1 A:2 | Dm')
-    s.chords(20, 'F | C | Dm | Bb | Gm | F | Gm | A')
-    s.chords(28, 'Dm | Bb | F | C | Gm | Dm/F | A7 | Dm')
-    s.chords(36, 'Dm | Dm | C | Am | Bb | F | Gm:1 A:2 | Dm')
-    s.chords(44, 'Gm | Dm/F | Bb | A | Dm | Dm')
-    tune = 'A4:1 D5:1.5 E5:.5 | F5:1.5 E5:.5 D5:1 | E5:2 C5:1 | A4:3 | D5:1 F5:1.5 E5:.5 | C5:2 A4:1 | '
-    s.line('recorder', 4, tune + 'Bb4:1.5 A4:.5 G4:1 | A4:3', 78)
-    s.line('violin', 12, tune + 'Bb4:1 A4:1 C#5:1 | D5:3', 80)
-    s.line('whistle', 20, 'C5:1 F5:1 G5:1 | G5:2 E5:1 | F5:1.5 E5:.5 D5:1 | D5:3 | Bb4:1 D5:1 G5:1 | A5:1.5 G5:.5 F5:1 | G5:1.5 F5:.5 D5:1 | E5:2 C#5:1', 84)
-    s.line('solo', 28, 'D4:2 A3:1 | Bb3:1.5 C4:.5 D4:1 | C4:2 A3:1 | G3:2 E3:1 | Bb3:1 A3:1 G3:1 | A3:1.5 G3:.5 F3:1 | E3:1 G3:1 C#4:1 | D4:3', 84)
-    s.line('violin', 36, tune + 'Bb4:1 A4:1 C#5:1 | D5:3', 92)
-    s.below('second', 'violin', 36, 44, 'D E F G A Bb C')
-    counter = 'F3:2 E3:1 | D3:2 F3:1 | G3:3 | E3:2 C3:1 | D3:2 F3:1 | A3:3 | G3:1 E3:2 | F3:2 A3:1'
-    s.line('cello', 12, counter, 70, tune=False)
-    s.line('cello', 36, counter, 80, tune=False)
-    s.line('recorder', 44, 'Bb4:1 D5:1.5 C5:.5 | A4:3 | D5:1 F5:1.5 E5:.5 | E5:2 C#5:1 | D5:3 | r:3', 68)
-    s.arp('harp', 0, 4, '0 2 4 . 3 .', 0.5, 50, 58)
-    s.arp('harp', 4, 24, '0 2 3 5 4 3', 0.5, 50, 58)
-    s.arp('harp', 28, 8, '0 2 4 3 . .', 0.5, 50, 54)
-    s.arp('harp', 36, 8, '0 2 3 5 4 3', 0.5, 50, 66)
-    s.arp('harp', 44, 5, '0 2 4 . 3 .', 0.5, 50, 52)
-    s.arp('celeste', 36, 8, '. . . . 7 .', 0.5, 50, 58)
-    s.arp('celeste', 44, 5, '. . 6 . . .', 0.5, 50, 48)
-    s.pad('strings', 12, 38, 53, 70)
-    s.bass('bass', 4, 46, 38)
-    for name in ('recorder', 'violin', 'whistle', 'solo', 'cello', 'second'):
-        s.breathe(name, 4, 46)
-    s.swell('strings', 12, 8, 50, 80, 74)
-    s.swell('strings', 20, 8, 74, 104, 84)
-    s.swell('strings', 28, 8, 70, 78, 86)
-    s.swell('strings', 36, 8, 92, 120, 100)
-    s.swell('strings', 44, 6, 90, 50, 26)
-    s.slow(46, 4, 58)
-    return s, dict(wet=0.26, rt=2.2)
+    """The village, by day. A burial song. The men hum it, because nobody will sing the words."""
+    s = Score('hearth', 'Two Beds', 48, 3, 11)
+    s.stem('cello', 42, role=0, pan=0.08, send=0.5, sing=0.45, wail=44)
+    s.stem('men', 52, role=-1, pan=-0.1, send=0.6, slow=2, sing=0.35, lp=2000)
+    s.stem('over', 52, role=-5, pan=0.14, send=0.6, slow=2, sing=0.35, lp=1800)
+    s.stem('fiddle', 110, role=-4, pan=0.26, send=0.75, sing=0.5, wail=60, lp=3600)
+    s.stem('bellows', 20, role=-10, pan=-0.2, send=0.4, drift=OUT_OF_TUNE, lp=2200)
+    s.stem('shiver', 44, role=-14, send=0.6, lp=3200)
+    s.stem('low', 49, role=-9, send=0.4, slow=2, grit=0.2)
+    s.stem('bass', 43, role=-10, send=0.25, grit=0.4)
+    s.tape('drum', role=-6, send=0.55, grit=0.7, hp=60, lp=2200)
+    s.stem('bell', 14, 8, role=-6, pan=-0.15, send=0.95, slow=2, drift=5)
+    s.chords(0, 'D5 | D5 | D5 | D5')
+    song = 'Dm | Dm | Cm | Dm | Dm | Fm | Cm | D-9'
+    s.chords(4, song)
+    s.chords(12, song)
+    s.chords(20, 'Dm | Cm | Gm7/Bb | A-9 | Ddim | Cm | Fm/Ab | A-9')
+    s.chords(28, song)
+    s.chords(36, 'D5 | D5 | D-9 | D-9 | D5 | D-9')
+    tune = 'A2:1 D3:1.5 Eb3:.5 | F3:1.5 Eb3:.5 D3:1 | Eb3:2 C3:1 | D3:3 | D3:1 F3:1.5 G3:.5 | Ab3:2 F3:1 | G3:1 F3:.5 Eb3:.5 D3:1 | Eb3~D3:3'
+    s.line('cello', 4, tune, 84)
+    s.line('men', 12, tune, 78)
+    s.line('over', 12, tune, 72, shift=7, tune=False)   # the same thing a fifth higher all the way, as monks did it
+    s.line('cello', 12, 'r:1 A3:2 | Bb3~A3:3 | G3:2 Eb3:1 | F3~Eb3:2 D3:1 | r:1 A3:1 D4:1 | C4~Ab3:3 | G3:1 Ab3:1 G3:1 | Bb3~A3:3', 74)
+    s.line('fiddle', 20, 'r:1 A4:.5 D5:1.5 | Eb5~D5:3 | r:1 D5:.5 F5:1.5 | F5~E5:3 | r:1 F5:.5 Ab5:1.5 | G5:1.5 F5:.5 Eb5:1 | C5:1.5 Bb4:.5 Ab4:1 | Bb4~A4:3', 84)
+    s.line('men', 24, 'D3:3 | C3:3 | C3:3 | Bb2~A2:3', 62)
+    s.line('men', 28, tune, 100)
+    s.line('over', 28, tune, 94, shift=7, tune=False)
+    s.line('cello', 28, tune, 96, shift=12)
+    s.line('fiddle', 28, 'A5:3 | Bb5~A5:3 | G5:3 | F5~D5:3 | D5:1 F5:1 A5:1 | C6~Ab5:3 | G5:1 Ab5:1 G5:1 | Bb5~A5:3', 86)
+    s.line('cello', 37, 'A2:1 D3:2 | Eb3:3 | r:3 | A2:1 D3:2 | Eb3:3', 70)   # and no further
+    for bar in range(0, 40, 4):
+        s.line('bellows', bar, 'D2+A2+D3:3 | D2+A2+D3:3 | D2+A2+D3:3 | D2+A2+D3:3' if bar % 8 == 0 else 'D2+A2+Eb3:3 | D2+A2+Eb3:3 | D2+A2+D3:3 | D2+A2+D3:3', 70, tune=False)
+    for bar in range(20, 28):
+        s.line('shiver', bar, 'D4+Eb4+A4:3', 60, tune=False)
+    s.pad('low', 20, 16, 38, 57, vel=70)
+    s.bass('bass', 12, 24, 26, 74)
+    for first, bars, beats in ((2, 10, (0,)), (12, 8, (0, 2)), (28, 8, (0, 2, 2.5)), (36, 3, (0,))):   # a slack skin, hit with something wrapped in cloth
+        for bar in range(first, first + bars):
+            for i, beat in enumerate(beats):
+                strike(s, 'drum', bar * 3 + beat, -5 if i or first == 36 else 0, 0.78)
+    for bar in (0, 3, 11, 19, 23, 27, 28, 30, 32, 34, 36, 39):
+        s.note('bell', bar * 3, 3, pitch('D3'), 96 if 28 <= bar < 36 else 78)
+    s.swell('bellows', 0, 4, 20, 90, 80)
+    s.swell('bellows', 4, 32, 80, 96, 84, 100, 110)
+    s.swell('bellows', 36, 4, 90, 40, 10)
+    s.swell('shiver', 20, 8, 10, 60, 40, 112)
+    s.swell('low', 20, 16, 40, 84, 72, 118, 122, 100)
+    s.slow(36, 6, 38)
+    return s, dict(wet=0.34, rt=3.0, dark=0.35, target=-18.5, tail=5)
 
 
 def candle():
-    """The village, later. A lullaby for Elias on a music box."""
-    s = Score('candle', 'One Candle', 66, 3, 12)
-    s.stem('box', 10, role=0, pan=0.1, send=0.45)
-    s.stem('clarinet', 71, role=0, pan=-0.15, send=0.45)
-    s.stem('violin', 40, role=0, pan=0.2, send=0.5)
-    s.stem('second', 71, role=-6, pan=-0.3, send=0.45)
-    s.stem('high', 40, role=-10, pan=0.35, send=0.6)
-    s.stem('guitar', 24, role=-7, pan=-0.25, send=0.3)
-    s.stem('strings', 49, role=-12, send=0.5)
-    s.stem('bass', 32, role=-10, send=0.15)
-    s.chords(0, 'F | F')
-    s.chords(2, 'F | C/E | Dm | Bb | F | Gm | C7 | F')
-    s.chords(10, 'F | C/E | Dm | Bb | F | Gm | A7 | Dm')
-    s.chords(18, 'Dm | Am | Bb | F | Gm | Dm/F | Bb | C7')
-    s.chords(26, 'F | C/E | Dm | Bb | F | Gm | C7 | F')
-    s.chords(34, 'Dm | Bb | F | C7 | F | F')
-    tune = 'A4:1 C5:.5 F5:1.5 | E5:1 D5:.5 C5:1.5 | D5:1 E5:.5 F5:1 D5:.5 | D5:1.5 Bb4:1.5 | C5:1 A4:.5 C5:1 F5:.5 | D5:1 Bb4:.5 G4:1.5 | '
-    s.line('box', 2, tune + 'G4:1 A4:.5 Bb4:1 G4:.5 | A4:3', 74)
-    s.line('clarinet', 10, tune + 'G4:1 A4:.5 C#5:1 E5:.5 | D5:3', 78)
-    s.line('violin', 18, 'F5:1.5 E5:1 D5:.5 | C5:1.5 A4:1.5 | D5:1 F5:.5 D5:1.5 | C5:1.5 A4:1.5 | Bb4:1 D5:.5 G5:1.5 | F5:1 E5:.5 D5:1.5 | D5:1 F5:.5 Bb4:1.5 | C5:1 Bb4:.5 G4:1.5', 84)
-    s.line('box', 26, tune + 'G4:1 A4:.5 Bb4:1 G4:.5 | F4:3', 84)
-    s.below('second', 'box', 26, 34, 'F G A Bb C D E')
-    s.line('high', 26, 'F5:3 | G5:3 | A5:3 | F5:3 | A5:3 | G5:3 | E5:3 | F5:3', 60)
-    s.line('box', 34, 'F5:1 E5:.5 D5:1.5 | D5:1.5 Bb4:1.5 | C5:1 A4:.5 F4:1.5 | G4:1 Bb4:.5 E4:1.5 | F4:3 | r:3', 62)
-    s.arp('guitar', 0, 2, '0 2 3 4 3 2', 0.5, 41, 56)
-    s.arp('guitar', 2, 32, '0 2 3 4 3 2', 0.5, 41, 60)
-    s.arp('guitar', 34, 5, '0 2 3 . 4 .', 0.5, 41, 50)
-    s.pad('strings', 10, 28, 53, 69)
-    s.pulse('bass', 10, 24, 1.5, 'x o', 38, 60, 0.8)
-    for name in ('clarinet', 'violin', 'second', 'high'):
-        s.breathe(name, 10, 24)
-    s.swell('strings', 10, 8, 40, 72, 66)
-    s.swell('strings', 18, 8, 72, 108, 84)
-    s.swell('strings', 26, 8, 84, 112, 92)
-    s.swell('strings', 34, 4, 80, 26)
-    s.slow(34, 5, 46)
-    return s, dict(wet=0.28, rt=2.4, target=-19)
+    """The village, late. Elias's music box. It runs down, somebody knocks, and it starts again by itself, lower."""
+    s = Score('candle', 'One Candle', 63, 3, 12)
+    s.stem('box', 10, role=0, pan=0.12, send=0.5, drift=17, rate=0.9)
+    s.stem('comb', 10, role=-7, pan=0.05, send=0.5, drift=17, rate=0.9)
+    s.stem('hum', 53, role=-3, pan=-0.35, send=0.6, sing=0.45, wail=20, lp=1500, drift=9)
+    s.stem('men', 52, role=-1, pan=-0.1, send=0.6, slow=2, sing=0.35, lp=1700)
+    s.stem('over', 52, role=-6, pan=0.15, send=0.6, slow=2, sing=0.35, lp=1500)
+    s.stem('cello', 42, role=-3, pan=0.25, send=0.55, sing=0.5, wail=46)
+    s.stem('low', 49, role=-8, send=0.45, slow=2, grit=0.25)
+    s.stem('ghost', 0, role=-8, pan=-0.2, send=0.8, back=True, lp=2600)
+    s.tape('heart', role=-8, send=0.2, grit=0.8, hp=70, lp=2200)
+    s.tape('house', role=-19, send=0.3, lp=1600)
+    s.tape('knock', role=-1, pan=-0.05, send=0.7, grit=0.2)
+    s.chords(0, 'D5 | D5')
+    s.chords(2, 'Dm | Cm | Gm | Dm | Dm | Fm | Cm | Dm')
+    s.chords(10, 'D5 | D5')
+    s.chords(12, 'C#m | Bm | F#m | C#m | C#m | Em | Bm | C#m | C#m | D')
+    s.chords(22, 'Dm | Cm | Gm/Bb | A-9 | Dm | Fm/Ab | Cm/G | D-9')
+    s.chords(30, 'D5 | D5 | D5 | D5')
+    # he never got to the end of it either
+    s.line('box', 2, 'A4:1 D5:1 F5:1 | Eb5:2 D5:1 | Bb4:1 D5:1 Bb4:1 | A4:3 | A4:1 D5:1 F5:1 | Ab5:2 F5:1 | Eb5:1 D5:1 C5:1 | r:3', 80)
+    s.arp('comb', 2, 7, '0 2 1', 1, 57, 62, ring=1.6)
+    s.slow(2, 8, 37)
+    s.pace(10, 60)
+    s.pace(12, 55)
+    s.line('box', 12, 'A4:1 r:1 F5:1 | Eb5:2 r:1 | Bb4:1 D5:1 r:1 | A4:3 | A4:1 r:2 | Ab5:2 r:1 | Eb5:1 r:2 | r:3', 78, shift=-1)   # teeth gone from the comb
+    s.arp('comb', 12, 3, '0 . 1', 1, 56, 56, ring=1.6)
+    s.arp('comb', 16, 2, '0 . .', 1, 56, 52, ring=1.6)
+    s.slow(12, 8, 34)
+    s.pace(20, 48)
+    # somebody in the room knows it, half a beat behind
+    s.line('hum', 14, 'r:.5 Bb4:1 D5:1.5 | r:.5 A4:2.5 | r:.5 A4:1 D5:1.5 | r:.5 Ab5~F5:2.5 | r:.5 Eb5:1 D5:1.5 | r:.5 C5:2.5 | A4:1 D5:1 F5:1 | Eb5~D5:3', 74, shift=-13, tune=False)
+    s.pace(22, 46)
+    grave = 'A4:1 D5:1 F5:1 | Eb5:2 C5:1 | Bb4:1 D5:1 Bb4:1 | Bb4~A4:3 | A4:1 D5:1 F5:1 | Ab5:2 F5:1 | Eb5:1 D5:1 C5:1 | Eb5~D5:3'
+    s.line('men', 22, grave, 92, shift=-24)
+    s.line('over', 22, grave, 82, shift=-17, tune=False)
+    s.line('cello', 22, 'F3:3 | G3:2 Ab3:1 | G3~D3:3 | E3:3 | D4:2 C4:1 | C4~Ab3:3 | G3:2 Ab3:1 | Bb3~A3:3', 82, tune=False)
+    s.line('box', 24, 'r:2 F5:1 | r:1 Eb5:2 | r:3 | r:1 Ab5:2 | r:3 | r:2 Eb5:1', 58, tune=False)
+    s.pad('low', 22, 8, 38, 57, vel=78)
+    s.pace(30, 42)
+    s.line('box', 30, 'r:3 | A4:1 D5:1 F5:1 | r:3 | A4:1 D5:1 r:1', 66, tune=False)
+    s.slow(30, 4, 28)
+    for bar in list(range(0, 10)) + list(range(12, 20)) + list(range(22, 32)):   # a heart, two beats close together
+        strike(s, 'heart', bar * 3, 0, 0.92)
+        strike(s, 'heart', bar * 3 + 0.42, -5, 0.8)
+    for beat, key in ((3, 'D3'), (3, 'Ab3'), (33, 'Db3'), (33, 'D4'), (60, 'C3'), (60, 'Db3'), (63, 'D2'), (63, 'A3')):
+        s.note('ghost', beat, 3, pitch(key), 86)
+    for beat, level in ((30.6, 0), (31.5, -1), (32.6, -2), (92.0, -7)):
+        s.cut('knock', beat, 'impact_wood_heavy_003', 0, 0.4, 1.5, level, 0.002, 0.2, hp=80)
+        s.cut('knock', beat, 'impact_plank_medium_002', 0, 0.7, 1.25, level - 3, 0.002, 0.3, hp=200)
+    s.bed('house', 'wind_cabin', 1.5, 0.6, hp=130)
+    s.swell('low', 22, 8, 50, 96, 88, 122, 96)
+    return s, dict(wet=0.32, rt=2.8, dark=0.35, target=-19.5, tail=5)
 
 
 def rows():
-    """The Near Orchard. Long gaps, a guitar that will not settle, and three knocks from below."""
-    s = Score('rows', 'The Rotting Rows', 66, 4, 13)
-    s.stem('horn', 69, role=0, pan=-0.15, send=0.55)
-    s.stem('viola', 41, role=0, pan=0.2, send=0.5)
-    s.stem('flute', 73, role=-4, pan=0.25, send=0.6)
-    s.stem('second', 41, role=-7, pan=0.3, send=0.5)
-    s.stem('guitar', 24, role=-7, pan=-0.2, send=0.4)
-    s.stem('shiver', 44, role=-13, send=0.5)
-    s.stem('strings', 49, role=-12, send=0.5)
-    s.stem('bass', 43, role=-9, send=0.25)
-    s.stem('knock', 115, role=-5, pan=0.05, send=0.7)
-    s.stem('drum', 117, role=-8, send=0.6)
-    s.stem('glint', 8, role=-13, pan=0.4, send=0.6)
-    s.chords(0, 'Am | Am | F | E')
-    s.chords(4, 'Am | F | Dm | E | Am | C | Dm | E')
-    s.chords(12, 'A5 | A5 | Bb | A5')
-    s.chords(16, 'Dm | Am | Bb | E | Dm | Am | Bb | E')
-    s.chords(24, 'Am | F | Dm | E | Am | C | Dm:2 E:2 | Am')
-    s.chords(32, 'F | Am/E | Bb | E | Am | A5')
-    tune = 'E4:2 A4:1 B4:1 | C5:3 r:1 | A4:1.5 F4:.5 D4:2 | E4:3 r:1 | E5:2 D5:1 C5:1 | C5:1.5 B4:.5 G4:2 | '
-    s.line('horn', 4, tune + 'F4:1 A4:1 D5:2 | B4:3 r:1', 78)
-    s.line('viola', 16, 'F4:2 A4:2 | C5:3 B4:1 | Bb4:2 D5:2 | B4:3 G#4:1 | A4:2 D5:2 | E5:3 C5:1 | D5:2 F5:2 | E5:4', 82)
-    s.line('horn', 24, tune + 'F4:1 A4:1 B4:1 G#4:1 | A4:4', 86)
-    s.below('second', 'horn', 24, 32, 'A B C D E F G', steps=2)
-    s.line('flute', 32, 'A4:1.5 C5:.5 A4:2 | E5:4 | D5:2 Bb4:2 | B4:2 G#4:2 | A4:4 | r:4', 66)
-    s.arp('guitar', 0, 12, '0 2 3 4 5 4 3 2', 0.5, 45, 58)
-    s.arp('guitar', 14, 2, '0 . 2 . 3 . 2 .', 0.5, 45, 48)
-    s.arp('guitar', 16, 8, '0 2 3 5 4 5 3 2', 0.5, 45, 62)
-    s.arp('guitar', 24, 8, '0 2 3 4 5 4 3 2', 0.5, 45, 66)
-    s.arp('guitar', 32, 5, '0 2 3 . 4 . 3 .', 0.5, 45, 50)
-    for bar in (12, 13, 15):   # somebody knocks
-        s.hits('knock', bar, 1, 1, k50='xox.' if bar != 13 else 'x...')
-        s.hits('drum', bar, 1, 1, k43='xox.' if bar != 13 else 'x...')
-    s.pad('shiver', 11, 13, 57, 74, vel=60)
-    s.pad('strings', 24, 13, 52, 69)
-    s.bass('bass', 0, 38, 33)
-    s.arp('glint', 4, 8, '. . . . . . 7 .', 0.5, 45, 52)
-    s.arp('glint', 24, 13, '. . . . . . 7 .', 0.5, 45, 52)
-    for name in ('horn', 'viola', 'flute', 'second'):
-        s.breathe(name, 4, 34)
-    s.swell('shiver', 11, 5, 20, 88, 60)
-    s.swell('shiver', 16, 8, 60, 112, 40)
-    s.swell('strings', 24, 8, 60, 110, 90)
-    s.swell('strings', 32, 5, 84, 24)
-    s.slow(34, 4, 50)
-    return s, dict(wet=0.32, rt=2.7, target=-19)
+    """The Near Orchard. You begin the tune, something in the rows goes on with it a tritone lower, and it walks:
+    a step and a dragged foot, far apart at first."""
+    s = Score('rows', 'The Rotting Rows', 54, 4, 13)
+    s.stem('horn', 69, role=0, pan=-0.12, send=0.6, sing=0.5, wail=24, lp=2600)
+    s.stem('answer', 70, role=0, pan=0.3, send=0.75, slow=2, sing=0.4, drift=12, lp=2000)
+    s.stem('drone', 110, role=-9, pan=-0.05, send=0.4, slow=2, drift=18, grit=0.15, lp=1500)
+    s.stem('gather', 48, role=-5, pan=0.1, send=0.6, slow=2, grit=0.2, lp=2600)
+    s.stem('shriek', 44, role=-4, pan=0.2, send=0.6, lp=5200)
+    s.stem('ghost', 0, role=-6, pan=-0.25, send=0.7, back=True, lp=2400)
+    s.stem('thud', 0, role=-5, send=0.6, slow=2, grit=0.4)
+    s.stem('foot', 45, role=-1, pan=-0.42, send=0.45, slow=1.5, grit=0.6, hp=70)
+    s.tape('tread', role=-4, pan=-0.38, send=0.5, grit=0.6, hp=70, lp=2400)
+    s.stem('bones', 57, role=0, pan=0.12, send=0.5, sing=0.2, grit=0.1)
+    s.stem('tuba', 58, role=-6, pan=-0.1, send=0.4, grit=0.2)
+    s.stem('choir', 52, role=0, send=0.7, slow=2, lp=3200)
+    s.stem('bass', 43, role=-10, send=0.25, grit=0.45)
+    s.stem('timpani', 47, role=-6, send=0.5, grit=0.3, lp=1800)
+    s.tape('drag', role=-2, pan=-0.3, send=0.5, lp=4200)
+    s.tape('earth', role=-11, send=0.6, grit=0.35, lp=800)
+    s.tape('wail', role=-9, pan=0.35, send=1.0, lp=2400, drift=20)
+    s.tape('knock', role=1, send=0.75, grit=0.2)
+    s.chords(0, 'D5 | D5 | D5 | D5')
+    s.chords(4, 'D5 | D-9 | D-9 | Dm | D-9 | D-9 | D5 | D-9 | D5 | D-9')
+    s.chords(14, 'D-9 | D-9 | D-9 | D-9')
+    s.chords(18, 'D5 | Cm | Fm/Ab')
+    s.chords(21, ' | '.join(['Dtri-9'] * 13))
+    s.line('horn', 4, 'A3:2 D4:2 | Eb4:3 r:1', 82)
+    s.line('answer', 6, 'Eb3:1 Ab3:1 A3~Ab3:2', 78, tune=False)
+    s.line('horn', 7, 'A3:1 D4:1 F4:2 | Eb4~D4:4', 86)
+    s.line('answer', 9, 'Eb3:1 Ab3:1 B3~Bb3:2', 84, tune=False)
+    s.line('horn', 10, 'A3:1 D4:3', 88)
+    s.line('answer', 11, 'Eb3:.5 Ab3:1.5 A3~Eb3:2', 92, tune=False)   # sooner every time
+    s.line('horn', 12, 'A3:2 r:2', 88)
+    s.line('answer', 12, 'r:2 Eb3:2 | Ab3:2 A3~Ab3:2', 100, tune=False)
+    # what is behind you: a step, then the other foot dragged after it. Then it hurries
+    walk = [2, 8, 15, 20, 26, 32, 37.5, 42, 46, 49.5, 52.5, 55, 57, 59, 60.5, 62, 63.25, 64.5, 65.5, 66.5, 67.25, 68, 68.75, 69.5, 70, 70.5, 71, 71.5]
+    for i, beat in enumerate(walk):
+        for octave in (0, 12):
+            s.note('foot', beat, 1.5, pitch('D2') + octave + (0 if beat < 40 else int((beat - 40) / 5)) + (6 if i % 4 == 3 else 0), 74 + i)
+        strike(s, 'tread', beat, 0, 0.75)
+        if beat < 66:
+            s.cut('drag', beat + (0.9 if beat < 46 else 0.5), 'footstep_snow_00' + str(i % 5), 0, 0.5, 0.42 if beat < 46 else 0.7, 0 if i % 2 else -3, 0.06, 0.3, hp=200)
+    for bar in range(0, 18, 2):
+        s.line('drone', bar, 'D2+A2:4 | D2+A2:4' if bar % 6 else 'D2+A2:4 | D2+Ab2:4', 78, tune=False)
+    for bar, bars, keys in ((5, 2, 'D3 Eb3 A3'), (8, 2, 'D3 Eb3 Ab3'), (11, 2, 'D3 Eb3 G#3 A3'), (14, 4, 'D3 Eb3 G#3 A3 D4')):
+        for k in keys.split():
+            s.note('gather', bar * 4, bars * 4, pitch(k), 84)
+        s.swell('gather', bar, bars, 6, 34, 78, 124)
+    for bar, keys in ((4, 'D2 Ab2'), (7, 'D2 Eb3'), (10, 'D2 Ab2 A3'), (13, 'Eb2 A2 Ab3'), (18, 'D2 Ab2 Eb3 A3')):
+        for k in keys.split():
+            s.note('ghost', bar * 4 - 3, 3, pitch(k), 92)
+        s.note('thud', bar * 4, 4, pitch('D1'), 104)
+        s.note('thud', bar * 4, 4, pitch('Ab1'), 88)
+    for k, up in (('D4', 6), ('Eb4', 7), ('A4', 6), ('Bb4', 8)):   # the whole section slides up until it screams
+        s.note('shriek', 48, 24, pitch(k), 88, up)
+    s.swell('shriek', 12, 6, 4, 30, 70, 127)
+    s.hits('timpani', 16, 1, 0.25, k38='-.-.-.--------oo')
+    s.hits('timpani', 17, 1, 0.25, k38='ooooooooxxxxxxxx')
+    for k in ('D3', 'Eb3', 'A3'):
+        s.note('choir', 60, 12, pitch(k), 80)
+    s.swell('choir', 15, 3, 10, 50, 120)
+    # it has caught up. The one time the tune is played out loud
+    whole = 'A2:2 D3:2 | Eb3:2 G3:2 | Ab3~G3:4'
+    s.line('bones', 18, whole, 118)
+    s.line('tuba', 18, whole, 112, shift=-12, tune=False)
+    s.line('choir', 18, whole, 116, shift=12, tune=False)
+    s.line('choir', 18, whole, 106, shift=19, tune=False)
+    s.line('drone', 18, 'D2+Eb2+A2:4 | D2+Eb2+A2:4 | D2+Eb2+Ab2:4', 110, tune=False)
+    s.line('gather', 18, 'D3+Eb3+A3:4 | C3+Eb3+G3:4 | C3+F3+Ab3+D4:4', 112, tune=False)
+    s.swell('choir', 18, 3, 118, 122, 127)
+    s.swell('gather', 18, 3, 120, 120, 127)
+    s.hits('timpani', 18, 3, 0.5, k38='x...x.oo')
+    for beat in (72, 74, 76, 78, 80):
+        s.note('thud', beat, 2.5, pitch('D1'), 118)
+        s.note('thud', beat, 2.5, pitch('A1'), 100)
+    # nothing. Then three knocks, from under the floor of the world
+    for beat, level in ((89.0, 0), (90.15, -1), (91.5, -1), (123.5, -4)):
+        s.cut('knock', beat, 'impact_wood_heavy_003', 0, 0.4, 1.35, level, 0.002, 0.2, hp=80)
+        s.cut('knock', beat, 'impact_plank_medium_002', 0, 0.7, 1.15, level - 2, 0.002, 0.3, hp=200)
+    for bar in range(24, 34, 2):
+        s.line('drone', bar, 'Eb2+A2:4 | Eb2+A2:4', 74, tune=False)
+    s.line('horn', 27, 'A3:2 D4:2 | Eb4:3 r:1', 74, tune=False)
+    s.line('horn', 30, 'A3:2 D4:2', 68, tune=False)
+    s.line('answer', 31, 'r:1 Eb3:3 | F3~Eb3:4', 82, tune=False)   # it knows how the tune ends
+    for i, beat in enumerate((97, 104.5, 113, 121, 134.5)):
+        for octave in (0, 12):
+            s.note('foot', beat, 1.5, pitch('D2' if i < 4 else 'Eb2') + octave, 92 if i < 4 else 122)
+        strike(s, 'tread', beat, 0 if i < 4 else 4, 0.75)
+        if i < 4:
+            s.cut('drag', beat + 0.95, 'footstep_snow_00' + str(i), 0, 0.5, 0.4, 0, 0.06, 0.3, hp=200)
+    s.bass('bass', 4, 17, 26, 76)
+    for bar, start, level in ((0, 26.1, 0), (3, 20.4, -2), (8, 23.0, 0), (13, 26.1, 2), (24, 20.4, 0), (29, 26.1, -2)):
+        s.cut('earth', bar * 4, 'bison_long', start, 1.7, 0.26, level, 1.2, 2.2)
+    for beat, rec, start, length, speed, level in ((6, 'elk_2', 12.7, 3.6, 0.36, -6), (99, 'elk_2', 2.0, 3.0, 0.33, 0), (126, 'crow', 11.22, 1.42, 0.27, -5)):
+        s.cut('wail', beat, rec, start, length, speed, level, 1.0, 2.5, hp=200)
+    s.swell('drone', 0, 4, 10, 70, 60)
+    s.swell('drone', 4, 14, 64, 84, 78, 116)
+    s.swell('drone', 24, 10, 20, 76, 70, 60, 30)
+    return s, dict(wet=0.38, rt=3.2, dark=0.32, target=-19, tail=5)
 
 
 def nave():
-    """Hollow Chapel. A chant that keeps count, and a cello that knows what was counted."""
-    s = Score('nave', 'The Count', 56, 4, 14)
-    s.stem('choir', 52, role=0, send=0.6)
-    s.stem('under', 53, role=-5, pan=-0.2, send=0.6)
-    s.stem('cello', 42, role=1, pan=0.1, send=0.55)
-    s.stem('violin', 40, role=-8, pan=0.3, send=0.6)
-    s.stem('organ', 20, role=-13, send=0.5)
-    s.stem('bell', 14, role=-6, pan=-0.1, send=0.7)
-    s.stem('pulse', 45, role=-10, pan=0.15, send=0.4)
-    s.stem('bass', 43, role=-9, send=0.3)
-    s.chords(0, 'C5 | C5')
-    s.chords(2, 'Cm | Ab | Bb | Gm | Cm | Ab | Fm | G')
-    s.chords(10, 'Fm | Cm | Db | G | Fm | Cm | Db:2 G:2 | Cm')
-    s.chords(18, 'Cm | Ab | Bb | Gm | Cm | Ab | Fm:2 G:2 | Cm')
-    s.chords(26, 'Ab | Fm | Cm | C5')
-    tune = 'C4:3 D4:1 | Eb4:2 C4:2 | D4:3 C4:1 | Bb3:4 | Eb4:2 F4:1 G4:1 | Ab4:2 G4:1 F4:1 | '
-    s.line('choir', 2, tune + 'F4:2 Eb4:1 C4:1 | D4:4', 76)
-    s.line('cello', 10, 'Ab3:1.5 G3:.5 F3:2 | G3:3 Eb3:1 | F3:1 Ab3:1 Db4:2 | B3:2 D4:2 | C4:1.5 Db4:.5 C4:1 Ab3:1 | G3:2 C4:2 | Db4:2 B3:2 | C4:4', 88)
-    s.line('choir', 18, tune + 'F4:2 D4:1 B3:1 | C4:4', 92)
-    s.below('under', 'choir', 18, 26, 'C D Eb F G Ab Bb', steps=3, vel=80)
-    s.line('violin', 18, 'Eb5:4 | Eb5:4 | F5:4 | D5:4 | G5:4 | Eb5:4 | F5:2 D5:2 | Eb5:4', 64)
-    s.line('choir', 26, 'C4:4 | F4:2 Ab4:2 | G4:4 | r:4', 66)
-    for bar in (0, 2, 6, 10, 14, 18, 22, 26, 28):
-        s.note('bell', bar * 4, 4, 60 if bar % 4 == 2 else 67, 84 if bar in (0, 18) else 66)
-    s.pad('organ', 0, 30, 48, 67)
-    s.pulse('pulse', 10, 8, 1, 'x o . o', 48, 70)
-    s.bass('bass', 2, 27, 36)
-    for name in ('choir', 'under', 'cello', 'violin'):
-        s.breathe(name, 2, 28)
-    s.swell('organ', 0, 10, 50, 90, 80)
-    s.swell('organ', 10, 8, 70, 96, 80)
-    s.swell('organ', 18, 8, 90, 120, 100)
-    s.swell('organ', 26, 4, 90, 30)
-    s.slow(26, 4, 46)
-    return s, dict(wet=0.4, rt=3.6, target=-19, tail=4)
+    """Hollow Chapel. The bell counts, and the men answer with as many notes. Seven were counted. Then it goes on."""
+    s = Score('nave', 'The Count', 46, 4, 14)
+    s.stem('men', 52, role=0, pan=-0.06, send=0.75, slow=2, sing=0.25, lp=2400)
+    s.stem('over', 52, role=-4, pan=0.16, send=0.75, slow=2, sing=0.25, lp=2200)
+    s.stem('rub', 52, role=-9, pan=0.3, send=0.8, slow=2, sing=0.25, drift=16, lp=1900)
+    s.stem('high', 52, role=-9, pan=-0.3, send=1.0, drift=12, sing=0.3, lp=3000)
+    s.stem('cello', 42, role=0, pan=0.1, send=0.6, sing=0.5, wail=50)
+    s.stem('organ', 19, 8, role=-10, send=0.5, drift=8, lp=1500)
+    s.stem('low', 49, role=-9, send=0.45, slow=2, grit=0.2)
+    s.stem('bell', 14, 8, role=-3, pan=-0.12, send=0.9, slow=2, drift=4)
+    s.stem('ghost', 52, role=-9, pan=0.2, send=0.9, back=True, lp=2200)
+    s.tape('breath', role=-15, send=0.5, grit=0.15, lp=1000)
+    s.chords(0, 'C5 | C5 | C5 | C5 | C5 | Cm | C-9 | C5 | Cm | C-9')
+    s.chords(10, 'Cm | Fm/Ab | Fm-6 | G-9')
+    s.chords(14, 'C5 | Cm | Fm/Ab | Cm')
+    s.chords(18, 'C-9 | Cm | Fm-6/Ab | C-9')
+    s.chords(22, ' | '.join(['C-9'] * 7))
+    s.line('men', 1, 'C3:4', 74)
+    s.line('men', 3, 'C3:2 Db3~C3:2', 78)
+    three, four = 'C3:2 Eb3:2 | Db3~C3:4', 'G3:2 F3:1 Eb3:1 | Db3~C3:4'
+    s.line('men', 5, three, 82)
+    s.line('over', 5, three, 76, shift=7, tune=False)
+    s.line('men', 8, four, 88)
+    s.line('over', 8, four, 82, shift=7, tune=False)
+    s.line('rub', 9, 'Db4:4', 70, tune=False)
+    # the cello knows what was counted
+    s.line('cello', 10, 'G3:1.5 Ab3:.5 G3:2 | F3:1 Ab3:1 C4:2 | Db4~C4:3 Ab3:1 | Ab3~G3:4', 90)
+    six = 'C3:2 Db3:2 | Eb3:2 G3:2 | Ab3:4 | G3~F#3:4'
+    s.line('men', 14, six, 94, tune=False)
+    s.line('over', 14, six, 88, shift=7, tune=False)
+    s.line('rub', 14, 'r:4 | r:2 Ab3:2 | A3:4 | Ab3~G3:4', 84, tune=False)
+    s.line('cello', 14, 'r:4 | r:4 | r:2 F3:2 | Eb3~D3:4', 88, tune=False)
+    seven = 'C3:2 Db3:2 | Eb3:2 G3:2 | Ab3:2 G3:2 | Db3:2 r:2'
+    s.line('men', 18, seven, 116, tune=False)
+    s.line('over', 18, seven, 110, shift=7, tune=False)
+    s.line('over', 18, seven, 104, shift=12, tune=False)
+    s.line('rub', 18, seven, 104, shift=13, tune=False)
+    s.line('high', 18, 'G4+Ab4:4 | G4+Ab4:4 | Ab4+A4:4 | Ab4+G4:2 r:2', 96, tune=False)
+    s.line('cello', 18, 'C4:2 Db4:2 | Eb4:4 | F4:2 Eb4:2 | Db4:2 r:2', 108, tune=False)
+    # one, two, three, four, five, six, seven
+    tolls = [[0], [8, 10], [16, 17.5, 19], [28, 29, 30, 31], [40, 42, 44, 46, 48], [56, 58, 60, 62, 64, 66], [72, 74, 76, 78, 80, 82, 84]]
+    for n, beats in enumerate(tolls):
+        for beat in beats:
+            s.note('bell', beat, 3, pitch('C3'), 80 + 5 * n)
+    s.note('bell', 93, 5, pitch('B2'), 98)   # nobody rang this one
+    s.line('men', 24, 'C3~B2:4 | r:4 | C3~B2:4', 66, tune=False)
+    s.line('rub', 25, 'r:2 Db3:2 | C3:4', 62, tune=False)
+    s.line('cello', 27, 'Ab2~G2:4 | r:4', 60, tune=False)
+    for bar, keys in ((5, 'C3 G3'), (8, 'C3 Db4'), (14, 'C3 Ab3 Db4'), (18, 'C3 Db3 G3 Ab4'), (24, 'B2 C3 G3')):   # breathed in before they sing
+        for k in keys.split():
+            s.note('ghost', bar * 4 - 2.5, 2.5, pitch(k), 88)
+    s.pad('organ', 0, 22, 36, 55, vel=74)
+    s.line('organ', 24, 'C2+G2+Db3:4 | C2+G2+Db3:4 | C2+G2+Db3:4 | C2+G2:4', 66, tune=False)
+    s.pad('low', 10, 12, 36, 55, vel=76)
+    s.bed('breath', 'dragons_mouth', 34, 0.5, piece=11, blend=7)
+    s.swell('organ', 0, 10, 24, 80, 92)
+    s.swell('organ', 10, 8, 84, 96, 104)
+    s.swell('organ', 18, 4, 116, 127)
+    s.swell('organ', 24, 4, 40, 70, 30, 6)
+    s.swell('low', 10, 12, 60, 90, 84, 127)
+    s.slow(24, 5, 38)
+    return s, dict(wet=0.5, rt=4.6, dark=0.34, target=-19, tail=6)
 
 
 def wheel():
-    """The Drowned Mill. Five beats to the bar: a water wheel with one paddle gone."""
-    s = Score('wheel', 'The Stopped Wheel', 104, 5, 15)
-    s.stem('clarinet', 71, role=0, pan=-0.15, send=0.45)
-    s.stem('violin', 40, role=0, pan=0.18, send=0.5)
-    s.stem('bassoon', 70, role=-6, pan=-0.3, send=0.4)
-    s.stem('brass', 60, role=-4, pan=0.25, send=0.5)
-    s.stem('choir', 52, role=-9, send=0.6)
-    s.stem('pluck', 45, role=-6, pan=0.1, send=0.35)
-    s.stem('drip', 8, role=-13, pan=0.4, send=0.7)
-    s.stem('shiver', 44, role=-14, send=0.5)
-    s.stem('strings', 49, role=-12, send=0.45)
-    s.stem('bass', 43, role=-8, send=0.2)
-    s.stem('wood', 48, role=-12, pan=-0.35, send=0.5, drums=True)
-    s.stem('drum', 116, role=-10, send=0.4)
-    s.chords(0, 'Gm | Gm | Gm | Gm')
-    first, second = 'Gm | Gm | Eb | D | Gm | Cm | D7 | Gm', 'Eb | Bb | Cm | Gm | Eb | F | Cm:3 D:2 | Gm'
-    s.chords(4, first)
-    s.chords(12, second)
-    s.chords(20, first)
-    s.chords(28, second)
-    s.chords(36, 'Eb | D | Gm | Gm')
-    a = 'D4:2 G4:1 A4:1 Bb4:1 | Bb4:2 A4:1 G4:2 | G4:3 Bb4:2 | A4:3 F#4:2 | D5:2 C5:1 Bb4:1 A4:1 | G4:3 Eb4:2 | F#4:2 A4:1 C5:2 | Bb4:1 A4:1 G4:3'
-    b = 'G4:2 Bb4:1 Eb5:2 | D5:3 Bb4:2 | C5:2 Eb5:1 D5:1 C5:1 | Bb4:3 D4:2 | Eb5:2 D5:1 Bb4:2 | C5:3 A4:2 | Eb5:2 C5:1 A4:1 F#4:1 | G4:5'
-    s.line('clarinet', 4, a, 78)
-    s.line('violin', 12, b, 80)
-    s.line('clarinet', 20, a, 88)
-    s.below('bassoon', 'clarinet', 20, 28, 'G A Bb C D Eb F', steps=5, vel=78)
-    s.line('violin', 28, b, 98)
-    s.line('brass', 28, b, 92, shift=-12, tune=False)
-    s.line('clarinet', 36, 'G4:3 Eb4:2 | F#4:3 A4:2 | G4:5 | r:5', 64)
-    s.arp('pluck', 0, 39, '0 . 2 . 3 . 1 . 2 .', 0.5, 43, 72, ring=1.2)
-    s.arp('drip', 2, 37, '. . . 6 . . . . 7 .', 0.5, 43, 54)
-    s.hits('wood', 1, 38, 0.5, k77='......x...', k76='.........-')
-    s.pulse('drum', 4, 32, 1, 'x..o.', 41, 74)
-    s.pad('shiver', 12, 8, 60, 76)
-    s.pad('strings', 20, 18, 55, 72)
-    s.pad('choir', 28, 8, 58, 74)
-    s.bass('bass', 2, 36, 36, repeat=True)
-    for name in ('clarinet', 'violin', 'bassoon', 'brass'):
-        s.breathe(name, 4, 36)
-    s.swell('shiver', 12, 8, 40, 100, 60)
-    s.swell('strings', 20, 8, 50, 90, 90)
-    s.swell('strings', 28, 8, 90, 122, 104)
-    s.swell('strings', 36, 2, 80, 30)
-    s.swell('choir', 28, 8, 70, 118, 90)
-    s.slow(37, 2, 84)
-    return s, dict(wet=0.27, rt=2.3)
+    """The Drowned Mill. A wheel of five paddles with one gone. Where it should strike, the timber groans."""
+    s = Score('wheel', 'The Stopped Wheel', 60, 5, 15)
+    s.stem('clarinet', 71, role=0, pan=-0.18, send=0.5, slow=2, sing=0.4, lp=2600)
+    s.stem('bones', 57, role=0, pan=0.12, send=0.5, sing=0.35)
+    s.stem('tuba', 58, role=-6, pan=-0.05, send=0.4, grit=0.15)
+    s.stem('drowned', 52, role=-2, pan=-0.1, send=0.7, slow=2, sing=0.4, drift=14, lp=2200)
+    s.stem('gears', 70, role=-6, pan=-0.28, send=0.35, slow=2, hold=0.55, lp=2200)
+    s.stem('teeth', 45, role=-8, pan=0.3, send=0.35, grit=0.2)
+    s.stem('scrape', 110, role=-8, pan=0.3, send=0.6, sing=0.4, wail=90, lp=4200)
+    s.stem('paddle', 0, role=-4, send=0.45, slow=2, grit=0.45)
+    s.stem('drum', 116, 8, role=-9, send=0.4, grit=0.5, lp=1100)
+    s.stem('low', 49, role=-8, send=0.4, slow=2, grit=0.25)
+    s.stem('bass', 43, role=-10, send=0.2, grit=0.4)
+    s.tape('groan', role=-3, pan=0.2, send=0.6, drift=20)
+    s.tape('plank', role=-8, pan=-0.2, send=0.5, grit=0.2)
+    s.tape('water', role=-17, send=0.3, lp=1500)
+    s.chords(0, 'G5 | G5 | G5 | G5')
+    s.chords(4, 'Gm | Gm | Cm | Fm/Ab | Gm | Gm-6 | Cm | G-9')
+    s.chords(12, 'Gm | Fm/Ab | Fm | Gm | Cm | Fm/Ab | Gm | G-9')
+    s.chords(20, 'Gm | Gm-9 | Cm | G-9')
+    s.chords(24, 'G-9 | G-9 | G5 | G5')
+    a = 'D3:3 Eb3:2 | D3:5 | G3:2 Ab3:1 G3:2 | F3~Eb3:5 | D3:3 G3:2 | Bb3:3 G3:2 | G3:2 F3:1 Eb3:2 | Eb3~D3:5'
+    b = 'G3:3 Bb3:2 | Ab3:5 | F3:2 Ab3:1 C4:2 | Bb3~G3:5 | Eb4:3 C4:2 | C4:2 Bb3:1 Ab3:2 | G3:3 D3:2 | Ab3~G3:5'
+    s.line('clarinet', 4, a, 82, tune=False)
+    s.line('bones', 12, b, 90)
+    s.line('tuba', 12, b, 82, shift=-12, tune=False)
+    # they are still in the water, and going down
+    s.line('drowned', 8, 'r:3 Bb3~G3:2 | r:5 | r:2 C4~Ab3:3 | D4~B3:5', 74, tune=False)
+    s.line('drowned', 12, 'D4~C4:5 | C4~Ab3:5 | Ab3~G3:5 | D4~Bb3:5 | Eb4~C4:5 | F4~Db4:5 | D4~Bb3:5 | Ab3~G3:5', 88, tune=False)
+    top = 'G3:2 Ab3:1 Bb3:2 | Bb3~Ab3:5 | Eb4:2 D4:1 C4:2 | Ab3~G3:5'
+    s.line('bones', 20, top, 118, tune=False)
+    s.line('tuba', 20, top, 112, shift=-12, tune=False)
+    s.line('drowned', 20, top, 116, shift=12, tune=False)
+    s.line('drowned', 20, 'D4+Eb4:5 | D4+Eb4:5 | C4+Db4:5 | D4~B3+Eb4~C4:5', 104, tune=False)
+    s.line('scrape', 12, 'r:5 | r:5 | r:5 | G5~Ab5:5 | r:5 | r:5 | G5~F#5:5 | Ab5~D5:5', 74, tune=False)
+    s.line('scrape', 20, 'D5~Eb5:5 | Ab5~G5:5 | G5~Ab5:5 | Ab5~D5:5', 96, tune=False)
+    for bar in range(4, 24):
+        turn = 'G2:1 Db3:1 C3:1 Ab2:1 r:1' if bar % 4 != 3 else 'G2:1 Db3:1 D3:1 Ab2:1 r:1'
+        s.line('gears', bar, turn, 78 + bar, tune=False)
+        s.line('teeth', bar, turn, 78 + bar, tune=False)
+    # one, two, three, four, and nothing
+    rows_ = {1: 'x....', 2: 'x.x..', 3: 'xxxx.', 24: 'xoo..', 25: 'x.o..', 26: 'x....'}
+    for bar in range(1, 27):
+        row = rows_.get(bar, 'xoxo.')
+        for i, ch in enumerate(row):
+            if ch != '.':
+                vel = (108 if ch == 'x' else 84) + (12 if 20 <= bar < 24 else 0)
+                s.note('paddle', bar * 5 + i, 0.9, pitch('G1' if i % 2 == 0 else 'D1'), vel)
+                s.note('drum', bar * 5 + i, 0.9, 36, vel)
+                s.cut('plank', bar * 5 + i, f'impact_plank_medium_00{i}', 0, 0.8, 0.62, 0 if ch == 'x' else -5, 0.002, 0.4, hp=130)
+    for bar in range(27):   # the gap
+        rec, start, length, speed = [('creak_2', 0.0, 0.8, 0.27), ('creak_1', 0.1, 0.55, 0.24), ('door_open_1', 0.0, 0.9, 0.36), ('creak_3', 0.0, 0.35, 0.2)][bar % 4]
+        s.cut('groan', bar * 5 + 3.6, rec, start, length, speed, 0 if bar % 4 < 2 else -3, 0.15, 0.7, hp=150)
+    s.cut('groan', 135.5, 'creak_2', 0.0, 0.8, 0.17, 2, 0.3, 1.0, hp=120)
+    s.note('paddle', 143, 4, pitch('G1'), 122)   # the fifth
+    s.note('drum', 143, 4, 36, 122)
+    s.cut('plank', 143, 'impact_plank_medium_001', 0, 0.8, 0.5, 3, 0.002, 0.4, hp=110)
+    s.bed('water', 'stream_romo', 60, 0.5, hp=180, piece=15)
+    s.pad('low', 12, 12, 43, 60, vel=80)
+    s.bass('bass', 4, 20, 31, 80, repeat=True)
+    s.swell('low', 12, 12, 50, 90, 84, 124)
+    s.slow(23, 5, 42)
+    return s, dict(wet=0.34, rt=3.0, dark=0.36, target=-18.5, tail=5)
 
 
 def lots():
-    """The Miller. The village tune, turned into a march."""
-    s = Score('lots', 'Draw Your Lots', 138, 4, 16)
-    s.stem('horns', 60, role=0, pan=-0.15, send=0.45)
-    s.stem('low', 57, role=-6, pan=0.2, send=0.4)
-    s.stem('choir', 52, role=-1, send=0.55)
-    s.stem('violins', 48, role=-2, pan=0.2, send=0.45)
-    s.stem('trumpet', 56, role=-5, pan=0.1, send=0.45)
-    s.stem('saw', 48, role=-6, pan=-0.2, send=0.3)
-    s.stem('cellos', 42, role=-8, pan=0.2, send=0.25)
-    s.stem('timpani', 47, role=-7, send=0.45)
-    s.stem('kit', 48, role=-12, send=0.45, drums=True)
-    s.stem('knock', 115, role=-6, send=0.7)
-    s.stem('bass', 43, role=-9, send=0.2)
-    a, b = 'Dm | Bb | Gm | A | Dm | Bb | Eb | A', 'Gm | Dm | Eb | Dm | Gm | Bb | Eb:2 A:2 | Dm'
-    s.chords(0, 'Dm | Dm | Eb | A')
-    s.chords(4, a)
-    s.chords(12, b)
-    s.chords(20, a)
-    s.chords(28, 'D5 | D5 | Eb | D5 | D5 | D5 | Eb | A')
-    s.chords(36, b)
-    s.chords(44, 'Dm | Eb | Dm | A')
-    ta = 'A3:1.5 D4:1.5 E4:1 | F4:3 D4:1 | G4:2 Bb4:2 | A4:3 E4:1 | D4:1.5 F4:1.5 A4:1 | Bb4:2 F4:2 | G4:2 Eb4:2 | E4:2 C#4:2'
-    tb = 'D5:2 Bb4:2 | A4:3 D5:1 | Eb5:2 G5:2 | F5:3 E5:1 | D5:1 G5:3 | F5:2 D5:2 | Eb5:2 C#5:2 | D5:4'
-    s.line('horns', 4, ta, 92)
-    s.line('choir', 12, tb, 92)
-    s.line('violins', 12, tb, 78, tune=False)
-    s.line('horns', 20, ta, 104)
-    s.line('violins', 20, ta, 92, shift=12, tune=False)
-    s.line('low', 20, ta, 92, shift=-12, tune=False)
-    s.line('choir', 28, 'D4:4 | A4:4 | G4:4 | D4:4 | D4:4 | A4:4 | Bb4:4 | A4:4', 74)
-    s.line('choir', 36, tb, 108)
-    s.line('violins', 36, tb, 98, tune=False)
-    s.line('trumpet', 36, tb, 96, tune=False)
-    s.line('horns', 44, 'D4:4 | Eb4:4 | F4:4 | E4:4', 98)
-    s.arp('saw', 0, 28, '0 0 3 0 2 0 1 0', 0.5, 50, 78, ring=0.8)
-    s.arp('saw', 36, 12, '0 0 3 0 2 0 1 0', 0.5, 50, 88, ring=0.8)
-    s.pulse('cellos', 4, 24, 0.5, 'x.xoo.xo', 38, 80)
-    s.pulse('cellos', 36, 12, 0.5, 'x.xoo.xo', 38, 88)
-    s.pulse('timpani', 0, 28, 0.5, 'x..x..x.', 38, 84, 1.4)
-    s.pulse('timpani', 36, 12, 0.5, 'x..x..xo', 38, 94, 1.4)
-    for bar in range(28, 36, 2):   # the same three knocks as in the orchard
-        s.hits('knock', bar, 1, 1, k50='xxx.')
-        s.hits('kit', bar, 1, 1, k36='xxx.')
+    """The Miller. The burial song with a whip behind it."""
+    s = Score('lots', 'Draw Your Lots', 122, 4, 16)
+    s.stem('bones', 57, role=0, pan=0.14, send=0.45, grit=0.18)
+    s.stem('tuba', 58, role=-4, pan=-0.08, send=0.35, grit=0.25)
+    s.stem('men', 52, role=0, pan=-0.05, send=0.55, slow=2)
+    s.stem('shout', 52, role=-2, pan=0.05, send=0.5, hold=0.6)
+    s.stem('saw', 48, role=-6, pan=-0.22, send=0.3, grit=0.3)
+    s.stem('hammer', 0, role=-5, pan=0.1, send=0.25, grit=0.45)
+    s.stem('cellos', 42, role=-7, pan=0.24, send=0.25, grit=0.4, hold=0.7)
+    s.stem('bass', 43, role=-9, send=0.2, grit=0.4)
+    s.stem('shriek', 110, role=-7, pan=0.25, send=0.55, lp=5200)
+    s.stem('shiver', 44, role=-10, pan=-0.2, send=0.5, lp=4200)
+    s.stem('bell', 14, 8, role=-6, send=0.7, slow=2)
+    s.stem('timpani', 47, role=-6, send=0.4, grit=0.25)
+    s.stem('taiko', 116, role=-7, send=0.35, grit=0.5)
+    s.stem('kit', 48, role=-12, send=0.4, drums=True)
+    s.tape('iron', role=-6, pan=-0.2, send=0.5, grit=0.2)
+    s.tape('crack', role=-8, pan=0.2, send=0.5)
+    s.tape('knock', role=0, send=0.7, grit=0.2)
+    s.tape('breath', role=-8, send=0.6, grit=0.5)
+    first, second = 'Dm | Dm | Cm | Dm | Dm | Fm/Ab | Cm | D-9', 'Dm | Gm/Bb | Fm/Ab | A-9 | Dm | Bbm | Cm | Dm'
+    s.chords(0, 'D-9 | D-9 | D-9 | D-9')
+    s.chords(4, first)
+    s.chords(12, second)
+    s.chords(20, first)
+    s.chords(28, ' | '.join(['Dtri-9'] * 8))
+    s.chords(36, second)
+    ta = 'A2:1.5 D3:1.5 Eb3:1 | F3~Eb3:3 D3:1 | Eb3:2 D3:1 C3:1 | D3:4 | A2:1.5 D3:1.5 F3:1 | Ab3~F3:3 F3:1 | Eb3:2 F3:1 Eb3:1 | Eb3~D3:4'
+    tb = 'D4:3 C4:1 | Bb3:4 | Ab3:3 Bb3:1 | Bb3~A3:4 | D4:3 Eb4:1 | F4:4 | Eb4:2 C4:2 | D4:4'
+    s.line('bones', 4, ta, 104)
+    s.line('tuba', 4, ta, 98, shift=-12, tune=False)
+    s.line('men', 12, tb, 104)
+    s.line('men', 12, tb, 96, shift=-12, tune=False)
+    s.line('bones', 12, tb, 92, shift=-12, tune=False)
+    s.line('bones', 20, ta, 116)
+    s.line('bones', 20, ta, 106, shift=7, tune=False)
+    s.line('tuba', 20, ta, 110, shift=-12, tune=False)
+    s.line('men', 20, ta, 104, shift=12, tune=False)
+    s.line('men', 36, tb, 120)
+    s.line('men', 36, tb, 112, shift=-12, tune=False)
+    s.line('men', 36, tb, 104, shift=-5, tune=False)
+    s.line('bones', 36, tb, 114, shift=-12, tune=False)
+    s.line('tuba', 36, tb, 110, shift=-24, tune=False)
+    # three, three, two, on the lowest string, and it will not leave it
+    for bar in list(range(0, 28)) + list(range(34, 44)):
+        root = lib.pitch('D2') if bar < 12 or bar >= 34 and bar < 36 or 20 <= bar < 28 else 38 + (s.at(bar * 4).bass - 38) % 12 - (12 if (s.at(bar * 4).bass - 38) % 12 > 6 else 0)
+        loud = 92 if bar < 12 else 100 if bar < 28 else 110
+        for i, up in enumerate((0, 0, 0, 1, 0, 0, 6 if bar % 2 else 3, 0)):
+            hard = 14 if i in (0, 3, 6) else 0
+            s.note('saw', bar * 4 + i / 2, 0.42, root + 12 + up, loud - 6 + hard)
+            s.note('cellos', bar * 4 + i / 2, 0.42, root + up, loud - 6 + hard)
+            if hard:
+                s.note('hammer', bar * 4 + i / 2, 0.8, root - 12 + up, loud + 4)
+                s.note('hammer', bar * 4 + i / 2, 0.8, root + up, loud)
+    s.bass('bass', 0, 28, 26, repeat=True, vel=88)
+    s.bass('bass', 34, 10, 26, repeat=True, vel=96)
+    s.pulse('timpani', 0, 28, 0.5, 'x..x..x.', 38, 88, 1.4)
+    s.pulse('timpani', 36, 8, 0.5, 'x..x..xo', 38, 98, 1.4)
+    s.hits('taiko', 4, 24, 0.5, k45='x..x..o.')
+    s.hits('taiko', 36, 8, 0.25, k45='x.....x...o.x.oo')
+    for bar in (3, 7, 11, 21, 23, 25, 27):   # the crowd
+        for beat in (1.5, 2, 3) if bar % 4 == 3 else (3, 3.5):
+            for k in ('D3', 'Eb3', 'A3', 'Eb4'):
+                s.note('shout', bar * 4 + beat, 0.5, pitch(k), 116)
+    for bar in (2, 10, 18, 26, 42):
+        for k, up in (('A4', 6), ('Bb4', 7), ('Eb5', 5)):
+            s.note('shriek', bar * 4, 7.5, pitch(k), 104, up)
+        s.swell('shriek', bar, 2, 20, 70, 127)
+    for bar in list(range(4, 28)) + list(range(36, 44)):
+        s.cut('iron', bar * 4 + 1, 'impact_metal_heavy_00' + str(bar % 5), 0, 0.5, 0.62, -5, 0.001, 0.3, hp=150)
+        s.cut('iron', bar * 4 + 3, 'impact_metal_heavy_00' + str((bar + 2) % 5), 0, 0.5, 0.5, 0, 0.001, 0.3, hp=130)
+        if bar % 4 == 3:
+            s.cut('crack', bar * 4 + 3.5, 'bighorn', 5.115, 0.5, 0.75, 0, 0.001, 0.3, hp=200)
+    # the drawing: everybody stops. Whoever it is, they are told by knocking
+    for k in ('D4', 'Eb4', 'Ab4'):
+        s.note('shiver', 112, 32, pitch(k), 80)
+    s.swell('shiver', 28, 8, 20, 60, 50, 127)
+    for bar in range(28, 34):
+        s.note('taiko', bar * 4, 1, 41, 96)
+        s.note('taiko', bar * 4 + 0.55, 1, 40, 72)
+    for bar in (28, 30, 32):
+        s.note('bell', bar * 4, 6, pitch('D3'), 92)
+        for beat, level in ((4, 0), (5, 0), (6, 1)):
+            s.cut('knock', bar * 4 + beat, 'impact_wood_heavy_003', 0, 0.4, 1.35, level, 0.002, 0.2, hp=80)
+            s.cut('knock', bar * 4 + beat, 'impact_plank_medium_002', 0, 0.7, 1.15, level - 2, 0.002, 0.3, hp=200)
+    for beat, start in ((113, 66.3), (121, 68.0), (129, 66.3)):
+        s.cut('breath', beat, 'grizzly_huff', start, 1.6, 0.5, 0, 0.4, 1.4, hp=90)
+    for k in ('D3', 'Eb3', 'Ab3'):
+        s.note('men', 128, 16, pitch(k), 88)
+    s.swell('men', 12, 16, 112, 118)
+    s.swell('men', 32, 4, 12, 50, 122)
+    s.swell('men', 36, 8, 122, 127)
     s.hits('kit', 12, 8, 0.5, k38='..-...-o', k36='x...x...')
     s.hits('kit', 20, 8, 0.5, k38='..o...oo', k36='x..x..x.')
-    s.hits('kit', 36, 11, 0.5, k38='..o.o.oo', k36='x..x..x.')
-    s.hits('kit', 47, 1, 0.25, k38='--------ooooxxxx')
-    for bar in (4, 12, 20, 36, 40, 44):
+    s.hits('kit', 34, 1, 0.25, k38='----------------')
+    s.hits('kit', 35, 1, 0.25, k38='--------ooooxxxx')
+    s.hits('kit', 36, 8, 0.5, k38='..o.o.oo', k36='x..x..x.')
+    for bar in (4, 20, 36):
         s.note('kit', bar * 4, 2, 57, 84)
-    s.bass('bass', 0, 48, 33, repeat=True)
-    s.swell('horns', 4, 8, 90, 120, 100)
-    s.swell('horns', 20, 8, 100, 126, 110)
-    s.swell('choir', 28, 8, 50, 90, 112)
-    return s, dict(wet=0.22, rt=1.9, target=-17, tail=0.6)
+    return s, dict(wet=0.26, rt=2.2, dark=0.45, target=-17, tail=0.6)
 
 
 PIECES = [hearth, candle, rows, nave, wheel, lots]
@@ -312,8 +486,9 @@ def build(job):
     np.save(a.work / (score.name + '.npy'), x.astype(np.float32))
     step = 6 * lib.SR
     curve = [round(lib.loudness(x[i:i + step])) for i in range(0, len(x) - step // 2, step)]
-    return dict(name=score.name, title=score.title, seconds=round(len(x) / lib.SR, 1), lufs=round(lib.loudness(x), 1),
-                peak=round(20 * np.log10(np.abs(x).max()), 1), checked=n, odd=odd, curve=curve, stems={k: round(v) for k, v in stems.items()},
+    small = [round(lib.loudness(lib.highpass(x[i:i + step], 350, 4))) for i in range(0, len(x) - step // 2, step)]
+    return dict(name=score.name, title=score.title, seconds=round(len(x) / lib.SR, 1), lufs=round(lib.loudness(x), 1), phone=round(lib.loudness(lib.highpass(x, 350, 4)) - lib.loudness(x), 1),
+                peak=round(20 * np.log10(np.abs(x).max()), 1), checked=n, odd=odd, curve=curve, small=small, stems={k: round(v) for k, v in stems.items()},
                 kb=(a.out / 'music' / (score.name + '.mp3')).stat().st_size // 1024)
 
 
@@ -324,7 +499,8 @@ if __name__ == '__main__':
         done = list(pool.map(build, jobs))
     (args.work / 'music.json').write_text(json.dumps(done, indent=1))
     for r in done:
-        print(f"{r['name']:8s} {r['title']:20s} {r['seconds']:6.1f}s {r['lufs']:6.1f} LUFS  peak {r['peak']:5.1f}  {r['kb']} KB  tune notes checked {r['checked']}, outside the chord {len(r['odd'])}")
+        print(f"{r['name']:8s} {r['title']:20s} {r['seconds']:6.1f}s {r['lufs']:6.1f} LUFS  peak {r['peak']:5.1f}  on a phone {r['phone']:5.1f}  {r['kb']} KB  tune notes checked {r['checked']}, outside the chord {len(r['odd'])}")
         print('         every 6 s:', *r['curve'])
+        print('        on a phone:', *r['small'])
         for o in r['odd']:
             print('         ', o)

@@ -61,6 +61,9 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #satchel.full{color:#ff9a72}
 #loot{display:flex;flex-wrap:wrap;gap:2px 9px;font-size:16px;text-shadow:0 1px 3px #000;font-variant-numeric:tabular-nums}
 #creep{font-style:italic;font-size:15px;color:#bfe3a8;text-shadow:0 1px 3px #000}
+#stir{font-style:italic;font-size:15px;color:#e6b98a;text-shadow:0 1px 3px #000}
+#stir[data-at="2"]{color:#ff9a72}
+#stir[data-at="3"]{color:#ff6a50}
 .right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 #mapbtn{pointer-events:auto;padding:0;border:1px solid var(--edge);border-radius:6px;background:none;min-height:0;line-height:0}
 #map{width:112px;height:126px;border-radius:5px}
@@ -116,6 +119,7 @@ body.village #bag{bottom:calc(var(--bot) + 72px)}
 body.two #hint{bottom:calc(var(--bot) + 232px)}
 #banner{position:fixed;left:14px;right:14px;top:27%;text-align:center;pointer-events:none;opacity:0;transition:opacity .45s}
 #banner.on{opacity:1}
+#boss:not([hidden])~#banner{top:36%}
 #banner h2{font:400 30px/1.1 var(--display);text-shadow:0 2px 4px #000,0 0 14px #000;text-wrap:balance}
 #banner p{font-size:17px;color:#ffd48d;text-shadow:0 1px 4px #000,0 0 8px #000}
 
@@ -202,6 +206,9 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
 .place h2{font:400 23px var(--display);display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .place h2 span{font-size:14px;color:#ff8a72;letter-spacing:2px;white-space:nowrap}
 .place p{font-size:15px;line-height:1.28;color:var(--ash);margin:3px 0}
+.place .omen{color:#cbb893}
+.place .omen b{font-weight:400;color:var(--amber)}
+.place .grown{color:#d98a72}
 .place .meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-size:15px;color:var(--bone)}
 .place .meta button{background:var(--blood);border-color:#d2604f;white-space:nowrap}
 .place.locked{opacity:.62}
@@ -263,6 +270,7 @@ h3{font:400 19px var(--display);color:var(--amber);padding:12px 0 2px}
     <div class="xp" role="img" aria-label="Level and experience"><b id="level">1</b><div class="bar thin"><i id="xpfill"></i></div></div>
     <div id="satchel"></div>
     <div id="loot"></div>
+    <div id="stir" hidden></div>
     <div id="creep" hidden>creeping</div>
   </div>
   <div class="right">

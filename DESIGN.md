@@ -14,7 +14,7 @@ Rule for the dark: every grim moment has to cost something or force a choice. If
 
 1. In the village: talk, upgrade, build.
 2. Walk out through the main gate and pick a place.
-3. Explore, open chests, dig graves, harvest, read what was left behind, fight what guards it.
+3. Explore, open chests, dig graves, harvest, read what was left behind, fight what guards it. The longer you stay and the more you take, the more of the place wakes up.
 4. Get back to the lantern where you arrived. Die first and you lose the satchel and anything found on that trip.
 
 ## Raids (built)
@@ -25,12 +25,42 @@ Rule for the dark: every grim moment has to cost something or force a choice. If
 | Hollow Chapel | 6, including the Choir and the Tallyman's Alcove | Stone, relics, better blades |
 | The Drowned Mill | 5, ending in the Miller's Yard | Heartstones, rare gear, the truth |
 
-The crypt key is in the gravedigger's trunk. The crypt holds the chapel key. The Tallyman's alcove holds the mill key.
+The crypt key is in the gravedigger's trunk, unless he is out walking. Then he carries it. The crypt holds the chapel key. The Tallyman's alcove holds the mill key.
 
 - The dead sleep or stand guard until you wake them. A gentle push creeps past, and a first cut on an unaware one hits twice as hard.
-- Attacks are telegraphed. Lunge out of the way.
+- Every blow is drawn on the ground before it falls, and the drawing fills up as it comes. Lunge out of the way.
 - Timber, stone and bone weigh you down once the satchel is over its limit.
 - One boss, the Miller. After he falls, something weaker stands where he was.
+
+### No two raids alike (built)
+
+The gate tells you what kind of night it is. You decide whether to go.
+
+| Omen | What it does |
+|---|---|
+| A still night | Nothing. That is what it looks like |
+| Fog | You see less, and so do they |
+| Soft ground | What you put down nearly always gets up again. More bone |
+| Hard moon | They see further. Better finds |
+| No wind | Every noise carries. More silver |
+| Footprints | Another carver went in before you. Most chests are empty, and he has what was in them |
+
+Which way you come in, who stands where, which graves are occupied and what grows are drawn anew each time, and never the same twice running.
+
+What walks out there:
+
+- **The thin ones** get up again if they are only cut down. Finish them, or lunge through them.
+- **Scarecrows** move only while you look away.
+- **Loose earth** holds something that bursts out under a heavy step. Creep past it.
+- **Graves that knock** pay better, and somebody is in them.
+- **The Gravedigger** goes from grave to grave and plants what he digs up. Hurt, he goes to ground and comes up under you.
+- **The Last Carver** fights the way you do: steps aside, slips off into the dark, drinks a tonic.
+
+### The place wakes up (built)
+
+Noise, digging, killing and time all stir it. It listens, then it follows, then it is awake. From the second stage small parties come looking for you, never more than three at once, and the lantern takes longer to carry you home. The music gives way to a heartbeat.
+
+It also grows with you. What the village sells feeds it, so a strong carver meets a stronger orchard, though never quite as much stronger.
 
 ## Weapons and gear (built)
 
@@ -61,18 +91,21 @@ Grave Hands belong to the ones the village gave to the ground. They know who you
 
 ## Sound (built)
 
-- Six pieces. One tune, A D E F, runs through five of them. It is first heard in "Two Beds" in the village and comes back in brass for the Miller. "One Candle" is a lullaby for Elias, with a tune of its own.
+The music is grim, and has to stay so: low men's voices, a cello, church bells, timber and animals slowed until they groan. No harp, no chimes, no cheerful chords.
+
+- Six pieces. One tune, A D Eb F, runs through most of them: a climb whose second step is a semitone too small. It is never allowed to finish, except when the Miller falls.
 - Each place has its own piece and its own air: wind in the Orchard, a hollow room in the chapel, water at the mill. Between pieces there is only the air.
-- Drums rise while something awake is close.
+- Drums rise while something awake is close. A heart and a breath rise when the place has noticed you.
 - The dead are voiced by bison, bears, a fox and an elk.
 
-| Piece | Where |
-|---|---|
-| Two Beds, One Candle | The village |
-| The Rotting Rows | The Near Orchard |
-| The Count | Hollow Chapel |
-| The Stopped Wheel | The Drowned Mill |
-| Draw Your Lots | The Miller |
+| Piece | Where | What happens in it |
+|---|---|---|
+| Two Beds | The village | A burial song. The men hum it, because nobody will sing the words |
+| One Candle | The village | Elias's music box runs down. Somebody knocks from below, and it starts again by itself, lower |
+| The Rotting Rows | The Near Orchard | You begin the tune and something goes on with it, wrong. A step and a dragged foot come closer |
+| The Count | Hollow Chapel | The bell counts, and the men answer with as many notes. Seven were counted. Then it goes on |
+| The Stopped Wheel | The Drowned Mill | Five paddles, one gone. Where it should strike, the timber groans |
+| Draw Your Lots | The Miller | The burial song with a whip behind it. Halfway, everybody stops, and somebody is told by knocking |
 
 ## The village (built)
 

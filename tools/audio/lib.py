@@ -1,4 +1,4 @@
-"""Shared by music.py and effects.py: notation, MIDI, rendering through FluidSynth, mixing, MP3.
+"""Shared by music.py and effects.py: notation, MIDI, rendering through FluidSynth, tape work, mixing, MP3.
 
 Nothing here makes a sound by itself. Every note is a sampled instrument from the GeneralUser GS soundfont,
 and every effect starts from a real recording. The sources and how to build are in README.md in this folder.
@@ -6,7 +6,9 @@ and every effect starts from a real recording. The sources and how to build are 
 import argparse
 import re
 import subprocess
+import zlib
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 from pathlib import Path
 
 import mido
@@ -16,7 +18,10 @@ from scipy import ndimage, signal
 from scipy.io import wavfile
 
 SR = 44100
-TICKS = 480
+TICKS = 480       # to a beat
+SECOND = 960      # MIDI ticks to a second: the files are written in seconds, so the tempo is already worked in
+RING = 6          # seconds kept after the last note
+HANDS = [c for c in range(16) if c != 9]   # the channels. Each note of a bent or shaped part gets the next one, so what still rings is left alone
 
 
 def options(about):
@@ -38,7 +43,9 @@ def options(about):
 # ---------- notes and chords ----------
 STEP = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 QUALITY = {'': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 7, 10), 'm7': (0, 3, 7, 10), 'maj7': (0, 4, 7, 11),
-           'sus': (0, 5, 7), '5': (0, 7), 'dim': (0, 3, 6), 'm6': (0, 3, 7, 9), 'm9': (0, 3, 7, 2), 'add9': (0, 4, 7, 2)}
+           'sus': (0, 5, 7), '5': (0, 7), 'dim': (0, 3, 6), 'm6': (0, 3, 7, 9), 'm9': (0, 3, 7, 2), 'add9': (0, 4, 7, 2),
+           # the sour ones: -9 has the note a semitone above the root in it, -6 the one above the fifth
+           '-9': (0, 1, 7), 'm-9': (0, 1, 3, 7), 'm-6': (0, 3, 7, 8), 'tri': (0, 6), 'tri-9': (0, 1, 6)}
 
 
 def pitch(name):
@@ -64,17 +71,40 @@ class Score:
     def __init__(self, name, title, bpm, beats, seed=1):
         self.name, self.title, self.beats = name, title, beats
         self.tempo = [(0, bpm)]
-        self.stems, self.notes, self.curves, self.harm, self.tunes = {}, {}, {}, [], []
+        self.stems, self.notes, self.curves, self.cuts, self.harm, self.tunes = {}, {}, {}, {}, [], []
         self.rng = np.random.default_rng(seed)
         self.loose = 4   # ticks a played note may stray from the beat
 
-    def stem(self, name, program, bank=0, role=0, pan=0.0, send=0.35, drums=False, hold=0.98):
-        """role: loudness against the lead, in dB. hold: how much of its length each note sounds."""
-        self.stems[name] = dict(program=program, bank=bank, role=role, pan=pan, send=send, drums=drums, hold=hold)
+    def stem(self, name, program, bank=0, role=0, pan=0.0, send=0.35, drums=False, hold=0.98, slow=1, back=False, sing=0, wail=0, **after):
+        """role: loudness against the lead, in dB. hold: how much of its length each note sounds.
+        slow: played higher and this many times faster, then slowed like tape. The same notes, from something far bigger.
+        back: every note backwards, so that it swells and breaks off where it should have begun.
+        sing: how much a long note swells and dies again, 0 to 1. wail: vibrato that comes in late, 0 to 127.
+        after: what is done to the finished sound, see finish()."""
+        self.stems[name] = dict(program=program, bank=bank, role=role, pan=pan, send=send, drums=drums, hold=hold, slow=slow, back=back, sing=sing, wail=wail, after=after)
         self.notes[name], self.curves[name] = [], []
 
-    def note(self, stem, beat, length, key, vel):
-        self.notes[stem].append((beat, length, int(key), int(np.clip(vel, 1, 127))))
+    def tape(self, name, role=0, pan=0.0, send=0.5, **after):
+        """A part cut from recordings of real things instead of played."""
+        self.stems[name] = dict(role=role, pan=pan, send=send, after=after)
+        self.notes[name], self.cuts[name] = [], []
+
+    def cut(self, stem, beat, recording, start, length, speed=1.0, level=0, into=0.05, out=0.3, back=False, hp=60, lp=None):
+        """One piece of tape: `length` seconds of a recording from `start`, played at `speed`, beginning on a beat."""
+        self.cuts[stem].append(dict(beat=beat, recording=recording, start=start, length=length, speed=speed, level=level, into=into, out=out, back=back, hp=hp, lp=lp))
+        self.notes[stem].append((beat, length / speed * self.tempo[0][1] / 60, 0, 1, 0))
+
+    def bed(self, stem, recording, start, speed=1.0, level=0, hp=60, piece=12, blend=5):
+        """One recording under the whole piece: the same stretch again and again, each time faded into the last."""
+        end, t = self.seconds(self.end()) + 3, 0
+        while t < end:
+            self.cuts[stem].append(dict(at=t, recording=recording, start=start, length=piece, speed=speed, level=level, into=blend, out=blend, back=False, hp=hp, lp=None))
+            t += piece / speed - blend
+        self.notes[stem].append((0, 0.1, 0, 1, 0))
+
+    def note(self, stem, beat, length, key, vel, slide=0):
+        """slide: semitones the note glides by before it ends."""
+        self.notes[stem].append((beat, length, int(key), int(np.clip(vel, 1, 127)), slide))
 
     def bars(self, text):
         """Split 'a b | c d' into bars and check that each one is full."""
@@ -108,22 +138,24 @@ class Score:
         raise ValueError(f'{self.name}: no chord at beat {beat}')
 
     def line(self, stem, bar, text, vel=84, shift=0, tune=True):
-        """A melody: NOTE:beats, r for a rest. Counted in the audit unless tune is False."""
+        """A melody: NOTE:beats, r for a rest, D3+A3 for two at once, A3~G3 to slide from one to the other.
+        Counted in the audit unless tune is False."""
         beat = bar * self.beats
         for items in self.bars(text):
             for n, d in items:
-                if n != 'r':
-                    key = pitch(n) + shift
-                    accent = 6 if abs(beat % self.beats) < 1e-6 else 0
-                    self.note(stem, beat, d, key, vel + accent + self.rng.integers(-4, 5))
+                accent = (6 if abs(beat % self.beats) < 1e-6 else 0) + self.rng.integers(-4, 5)
+                for one in n.split('+') if n != 'r' else []:
+                    a, _, b = one.partition('~')
+                    key = pitch(a) + shift
+                    self.note(stem, beat, d, key, vel + accent, pitch(b) + shift - key if b else 0)
                     if tune:
-                        self.tunes.append((beat, d, key, stem))
+                        self.tunes.append((beat, d, key, pitch(b) + shift if b else key, stem))
                 beat += d
 
     def below(self, stem, source, first, last, scale, steps=2, vel=66):
         """Harmony: every note of `source` between two bars, moved down inside the scale."""
         pcs = sorted((STEP[s[0]] + {'#': 1, 'b': -1}.get(s[1:], 0)) % 12 for s in scale.split())
-        for beat, d, key, v in list(self.notes[source]):
+        for beat, d, key, v, _ in list(self.notes[source]):
             if not first * self.beats <= beat < last * self.beats:
                 continue
             k, left = key, steps
@@ -212,6 +244,10 @@ class Score:
         for b in range(0, bars, phrase):
             self.swell(stem, bar + b, min(phrase, bars - b), low, high, low + 8)
 
+    def pace(self, bar, bpm):
+        """From this bar on, a new tempo."""
+        self.tempo.append((bar * self.beats, bpm))
+
     def slow(self, bar, bars, to):
         """Slow down evenly to `to` beats a minute."""
         start = self.tempo[-1][1]
@@ -219,7 +255,7 @@ class Score:
             self.tempo.append(((bar + i / 2) * self.beats, start + (to - start) * (i + 1) / (bars * 2)))
 
     def end(self):
-        return max(b + d for v in self.notes.values() for b, d, _, _ in v)
+        return max(b + d for v in self.notes.values() for b, d, *_ in v)
 
     def seconds(self, beat):
         t, (at, bpm) = 0.0, self.tempo[0]
@@ -230,41 +266,74 @@ class Score:
         return t + (beat - at) * 60 / bpm
 
     def audit(self):
-        """Notes of the tune that land on a downbeat or last, but are not in the chord."""
+        """Notes of the tune that land on a downbeat or last, but neither start nor end in the chord."""
         odd, n = [], 0
-        for beat, d, key, stem in self.tunes:
+        for beat, d, key, to, stem in self.tunes:
             if abs(beat % self.beats) > 1e-6 and d < 1.5:
                 continue
             n += 1
             c = self.at(beat)
-            if key % 12 not in c.tones:
+            if key % 12 not in c.tones and to % 12 not in c.tones:
                 odd.append(f'bar {int(beat // self.beats) + 1} {stem} {key} over {c.text}')
         return n, odd
 
     def midi(self, name, path):
-        s = self.stems[name]
-        ch = 9 if s['drums'] else 0
-        ev = [(0, 0, mido.Message('control_change', channel=ch, control=0, value=0 if s['drums'] else s['bank'])),   # channel 10 finds the kits by itself
-              (0, 1, mido.Message('program_change', channel=ch, program=s['program'])),
-              (0, 2, mido.Message('control_change', channel=ch, control=7, value=110)),
-              (0, 2, mido.Message('control_change', channel=ch, control=11, value=110))]
-        for beat, bpm in self.tempo:
-            ev.append((int(beat * TICKS), 0, mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(bpm))))
+        s, notes = self.stems[name], self.notes[name]
+        up = round(12 * np.log2(s['slow']))
+        last = self.seconds(self.end()) + RING
+
+        def tick(beat):
+            return max(0, int((last - self.seconds(beat) if s['back'] else self.seconds(beat)) * SECOND / s['slow']))
+        bent = not s['drums'] and (s['sing'] or s['wail'] or any(n[4] for n in notes))
+        ch = [9] if s['drums'] else HANDS if bent else [0]
+        ev = []
+
+        def control(at, order, c, number, value):
+            ev.append((at, order, mido.Message('control_change', channel=c, control=number, value=int(np.clip(value, 0, 127)))))
+        for c in ch:
+            control(0, 0, c, 0, 0 if s['drums'] else s['bank'])   # channel 10 finds the kits by itself
+            ev.append((0, 1, mido.Message('program_change', channel=c, program=s['program'])))
+            control(0, 2, c, 7, 110)
+            control(0, 2, c, 11, 110)
+            if bent:   # the wheel reaches an octave each way
+                for number, value in ((101, 0), (100, 0), (6, 12), (38, 0)):
+                    control(0, 2, c, number, value)
         for a, b, lv in self.curves[name]:
-            n = max(2, int((b - a) * 4))
+            n = max(2, int((b - a) * 12))
             for i in range(n):
-                ev.append((int((a + (b - a) * i / n) * TICKS), 2, mido.Message('control_change', channel=ch, control=11, value=int(np.interp(i / n * (len(lv) - 1), range(len(lv)), lv)))))
-        for beat, d, key, vel in self.notes[name]:
-            jitter = 0 if s['drums'] or not self.loose else self.rng.normal(0, self.loose)
-            on = max(0, int(beat * TICKS + jitter))
-            ev.append((on, 4, mido.Message('note_on', channel=ch, note=key, velocity=vel)))
-            ev.append((max(on + 20, int((beat + d * s['hold']) * TICKS)), 3, mido.Message('note_off', channel=ch, note=key)))
-        ev.append((int((self.end() + 8) * TICKS), 5, mido.Message('control_change', channel=ch, control=11, value=1)))  # keeps the tail
+                for c in ch:
+                    control(tick(a + (b - a) * i / n), 2, c, 11, np.interp(i / n * (len(lv) - 1), range(len(lv)), lv))
+        for i, (beat, d, key, vel, slide) in enumerate(sorted(notes)):
+            c = ch[i % len(ch)]
+            jitter = 0 if s['drums'] or not self.loose else self.rng.normal(0, self.loose) / TICKS
+            first, end = max(0, beat + jitter), beat + d * s['hold']
+            on, off = tick(end if s['back'] else first), tick(first if s['back'] else end)
+            off = max(on + 20, off)
+            ev.append((on, 4, mido.Message('note_on', channel=c, note=key + up, velocity=vel)))
+            ev.append((off, 3, mido.Message('note_off', channel=c, note=key + up)))
+            if not bent:
+                continue
+            ev.append((on, 2, mido.Message('pitchwheel', channel=c, pitch=0)))
+            control(on, 2, c, 1, 0)
+            long = (off - on) * s['slow'] / SECOND   # in seconds of the piece
+            fine = max(8, int(long * 60))   # small enough steps that none of them can be heard
+            for k in range(1, fine + 1) if slide else []:   # stays, then lets go
+                u = k / fine
+                ev.append((int(on + (off - on) * (0.42 + 0.44 * u)), 2, mido.Message('pitchwheel', channel=c, pitch=int(np.clip(slide * (3 * u ** 2 - 2 * u ** 3) / 12 * 8191, -8192, 8191)))))
+            if s['sing']:
+                for k in range(fine + 1):
+                    u = k / fine
+                    control(int(on + (off - on) * u), 2, c, 7, 110 * (1 - s['sing'] * min(1, long / 2.5) * (1 - np.sin(np.pi * min(1, 0.12 + u * 0.85)) ** 0.8)))
+            if s['wail'] and long > 0.9:
+                for k in range(25):
+                    control(int(on + (off - on) * (0.3 + 0.5 * k / 24)), 2, c, 1, s['wail'] * k / 24)
+        control(int(last * SECOND / s['slow']), 5, ch[0], 11, 1)   # keeps the tail
         ev.sort(key=lambda e: (e[0], e[1]))
-        track, last = mido.MidiTrack(), 0
+        track, at = mido.MidiTrack(), 0
+        track.append(mido.MetaMessage('set_tempo', tempo=int(1e6 * TICKS / SECOND)))
         for t, _, m in ev:
-            track.append(m.copy(time=t - last))
-            last = t
+            track.append(m.copy(time=t - at))
+            at = t
         f = mido.MidiFile(ticks_per_beat=TICKS)
         f.tracks.append(track)
         f.save(str(path))
@@ -353,16 +422,87 @@ def limit(x, ceiling=-1.5, ahead=0.005):
     return np.clip(x * g[:, None], -top, top)
 
 
-def mix(a, score, wet=0.28, rt=2.2, target=-18.0, tail=2.5, master=True):
-    """Render every stem by itself, balance by measured loudness, add the room, finish."""
+def loudest(x):
+    """The level of the loudest 150 ms."""
+    w = int(0.15 * SR)
+    p = np.convolve(x ** 2, np.ones(w) / w, 'same') if len(x) > w else np.array([(x ** 2).sum() / w])
+    return np.sqrt(p.max())
+
+
+def wander(x, cents, seed, rate=0.35):
+    """Pitch that will not hold still, like tape or an old bellows. rate: how fast it strays, in Hz."""
+    rng = np.random.default_rng(seed)
+    n = int(len(x) / SR * rate * 4) + 8
+    knots = signal.sosfiltfilt(signal.butter(2, 0.5, output='sos'), rng.normal(0, 1, n + 16))[8:-8]
+    c = np.interp(np.arange(0, len(x), 64), np.linspace(0, len(x), n), knots / knots.std() * cents / 1.5)
+    path = np.cumsum((2 ** (c / 1200) - 1) * 64)
+    path -= np.linspace(path[0], path[-1], len(path))   # ends where it should
+    at = np.arange(len(x)) + np.interp(np.arange(len(x)), np.arange(len(path)) * 64, path)
+    return np.stack([ndimage.map_coordinates(x[:, side], at[None], order=3, mode='nearest') for side in range(x.shape[1])], 1)
+
+
+def burn(x, amount):
+    """Overdrive. It gives a low note the upper partials a phone speaker can play."""
+    loud = np.sqrt((x[np.abs(x).max(1) > np.abs(x).max() * 0.02] ** 2).mean()) + 1e-9
+    y = signal.resample_poly(x, 2, 1, axis=0) / loud * (0.25 + 2.2 * amount)
+    y = signal.resample_poly(np.tanh(y + 0.35) - np.tanh(0.35), 1, 2, axis=0)[:len(x)]
+    return highpass(y, 25)
+
+
+def finish(x, seed, drift=0, grit=0, hp=None, lp=None, rate=0.35):
+    """What can be done to a part once it is played: drift in cents, grit 0 to 1, and what to cut away below hp and above lp."""
+    if grit:
+        x = burn(x, grit)
+    if hp:
+        x = highpass(x, hp)
+    if lp:
+        x = lowpass(x, lp)
+    return wander(x, drift, seed, rate) if drift else x
+
+
+def perform(a, score, n, folder, shelf={}):
+    """One part, played or cut, before it is balanced."""
+    s, seed = score.stems[n], zlib.crc32(f'{score.name} {n}'.encode())
+    if n in score.cuts:
+        if not shelf:
+            shelf.update({p.stem: p for d in a.foley for p in sorted(Path(d).rglob('*')) if p.suffix in ('.ogg', '.mp3')})
+        parts = []
+        for c in score.cuts[n]:
+            if c['recording'] not in shelf:
+                raise SystemExit(f"{score.name}: the recording {c['recording']} is not in --foley")
+            y = highpass(load(a, shelf[c['recording']], start=c['start'], length=c['length']), c['hp'])
+            y = lowpass(y, c['lp']) if c['lp'] else y
+            y = signal.resample(y, int(len(y) / c['speed'])) if c['speed'] != 1 else y
+            i, o = min(len(y) // 2, int(c['into'] * SR)), min(len(y) // 2, int(c['out'] * SR))
+            y[:i] *= np.sin(np.linspace(0, np.pi / 2, i)) ** 2
+            y[len(y) - o:] *= np.cos(np.linspace(0, np.pi / 2, o)) ** 2
+            parts.append((int((c['at'] if 'at' in c else score.seconds(c['beat'])) * SR), (y[::-1] if c['back'] else y) / loudest(y) * db(c['level'] - 20)))
+        x = np.zeros(max(at + len(y) for at, y in parts))
+        for at, y in parts:
+            x[at:at + len(y)] += y
+        x = stereo(x)
+    else:
+        x = synth(a, folder / (n + '.mid'), folder / (n + '.wav'))
+        if s['slow'] != 1:
+            whole = Fraction(s['slow']).limit_denominator(8)
+            x = signal.resample_poly(x, whole.numerator, whole.denominator, axis=0)
+        if s['back']:
+            size = int((score.seconds(score.end()) + RING) * SR)
+            x = np.concatenate([x, np.zeros((max(0, size - len(x)), 2))])[:size][::-1]
+    return finish(x, seed, **s['after'])
+
+
+def mix(a, score, wet=0.28, rt=2.2, target=-18.0, tail=2.5, master=True, dark=0.5):
+    """Render every stem by itself, balance by measured loudness, add the room, finish. dark: how soon the top of the room dies, less is sooner."""
     names = [n for n in score.stems if score.notes[n]]
     folder = a.work / score.name
     folder.mkdir(exist_ok=True)
 
     for n in names:   # one after another: how far each note strays comes from a single stream, and a rebuild has to play the same
-        score.midi(n, folder / (n + '.mid'))
+        if n not in score.cuts:
+            score.midi(n, folder / (n + '.mid'))
     with ThreadPoolExecutor(6) as ex:
-        parts = dict(zip(names, ex.map(lambda n: synth(a, folder / (n + '.mid'), folder / (n + '.wav')), names)))
+        parts = dict(zip(names, ex.map(lambda n: perform(a, score, n, folder), names)))
     size = max(len(p) for p in parts.values())
     dry, send = np.zeros((size, 2)), np.zeros((size, 2))
     report = {}
@@ -372,7 +512,7 @@ def mix(a, score, wet=0.28, rt=2.2, target=-18.0, tail=2.5, master=True):
         report[n] = lufs
         dry[:len(x)] += x
         send[:len(x)] += x * s['send']
-    echo = convolve(send, room(rt))
+    echo = convolve(send, room(rt, bright=dark))
     out = np.zeros((len(echo), 2))
     out[:size] = dry
     out += echo * wet * 2.2

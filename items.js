@@ -116,6 +116,21 @@ export function gearLines(g) {
 }
 const known = g => !!g && RARITY[g.rarity] && Array.isArray(g.perks) && (g.type === 'weapon' ? !!WEAPONS[g.base] : g.type === 'charm' ? !!CHARMS[g.base] : !!CLOTHES[g.base] && CLOTHES[g.base].slot === g.type);
 
+/* ---------- what kind of night it is ---------- */
+// One is drawn for every place after each raid, and told at the gate. sight: how far they see. carry: how far a noise goes.
+// again: how often a body gets up. haze, lamp, bright: how well you see. luck, silver, bone: why you would go anyway
+export const OMENS = {
+  none:  {name: 'A still night', text: 'Nothing moves out there. Nothing you can see.'},
+  fog:   {name: 'Fog', text: 'You will not see them coming. They will not see you either.', haze: 0.34, color: '#34333a', lamp: 0.85, sight: 0.6},
+  soft:  {name: 'Soft ground', text: 'Three days of rain. What you put down gets up again, and there is more bone in it.', again: 0.85, bone: 1},
+  moon:  {name: 'Hard moon', text: 'They see you from further off. You see what others walked past.', bright: 1.15, sight: 1.35, luck: 0.14},
+  hush:  {name: 'No wind', text: 'Every sound carries tonight. The dead were buried in their silver.', carry: 1.7, silver: 1.5},
+  thief: {name: 'Footprints', text: 'Someone went in before you and did not come back. Most chests will be empty. He carries what was in them.', thief: true},
+};
+export function drawOmens(o) {   // never the same twice running
+  for (const id in o) o[id] = Math.random() < 0.2 && o[id] !== 'none' ? 'none' : pick(Object.keys(OMENS).filter(n => n !== o[id] && n !== 'none' && !(OMENS[n].thief && id !== 'orchard')));
+}
+
 /* ---------- costs ---------- */
 export const MAT_NAMES = {t: 'timber', s: 'stone', b: 'bone', c: 'silver', h: 'heartstone'};
 export const MAT_ICON = {t: '▤', s: '⬢', b: '✚', c: '◉', h: '◆'};
@@ -223,6 +238,9 @@ export const NOTES = {
   cloister: {title: "Novice's confession", text: 'I mixed the sleeping draught into his cider. He thanked me for it. God forgive me, he thanked me.'},
   ledger: {title: "A page from the Tallyman's ledger", text: 'Offering: Elias Hale. Lot drawn: none. Proposed, and paid for, by the hand below. The hand is one you know. It is the same hand on the first page, two hundred winters ago.'},
   miller: {title: "The Miller's board", text: 'I held the cup. I always knew which straw was short. I gave it to the poor, the loud, the ones nobody would search for. Then the water came for me.'},
+  count: {title: 'Back of an almanac', text: 'Set six scarecrows in the gourds against the crows. Counted them at dusk. Seven. Turned round to call my wife, and when I looked again they were nearer.'},
+  digger: {title: 'Folded small, under his tongue', text: 'I put them back. Every night I put them back. He says if I stop digging it will be my girl next. So I dig.'},
+  before: {title: "Another carver's tally", text: 'Two chests, a good blade, no blood lost. The lantern was where I left it. I walked toward it all night. I am still walking.'},
   elias: {title: 'Charcoal on the mill wall, fresh', text: 'Brother. If you are reading this, I did not die down here. I dug the wrong way. Come to the Heart before they give you the cup.'},
 };
 
@@ -244,6 +262,7 @@ export function freshSave() {
     layout: START_LAYOUT.map(([t, x, z, r]) => ({t, x, z, r})),
     roof: 'rust', found: {orchard: [], chapel: [], mill: []}, unlocked: {orchard: true, chapel: false, mill: false},
     notes: [], bossDead: false, raids: 0, talked: {}, seenHelp: false,
+    omens: {orchard: 'none', chapel: 'none', mill: 'none'}, scenes: {}, told: {},   // tonight's weather, what stood where last time, and what has been explained
   };
 }
 export const G = {save: freshSave()};
@@ -251,7 +270,8 @@ const KEY = 'co-save2';
 export function adopt(s) {
   if (!s || s.v !== 2) return false;
   const base = freshSave();
-  G.save = {...base, ...s, mats: {...base.mats, ...s.mats}, up: {...base.up, ...s.up}, found: {...base.found, ...s.found}, unlocked: {...base.unlocked, ...s.unlocked}, talked: {...s.talked}, worn: {...base.worn, ...s.worn}};
+  G.save = {...base, ...s, mats: {...base.mats, ...s.mats}, up: {...base.up, ...s.up}, found: {...base.found, ...s.found}, unlocked: {...base.unlocked, ...s.unlocked}, talked: {...s.talked}, worn: {...base.worn, ...s.worn}, omens: {...base.omens, ...s.omens}, scenes: {...s.scenes}, told: {...s.told}};
+  if (!s.omens && s.raids) drawOmens(G.save.omens);   // from before the nights differed
   G.save.gear = (s.gear || []).filter(known);
   if (!s.kit) { G.save.gear.unshift(eliasCoat()); G.save.kit = 1; }   // from before clothes could be worn
   if (s.xp === undefined) G.save.xp = pastDeeds(G.save);

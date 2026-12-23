@@ -11,6 +11,8 @@ import {openSatchel, freshGear, PLACES} from './satchel.js';
 import * as Arts from './abilities.js';
 import * as V from './village.js';
 import * as Raid from './raid.js';
+import {awake} from './dead.js';
+import {omenOf, growth, STAGES} from './night.js';
 const R = Raid.R;
 
 let mode = 'loading';
@@ -160,11 +162,13 @@ function openGate() {
     p.title.textContent = 'The main gate';
     p.quote.textContent = 'Where will you go? Whatever you carry is only yours once you are home.';
     for (const id of AREA_ORDER) {
-      const a = AREAS[id], open = G.save.unlocked[id];
+      const a = AREAS[id], open = G.save.unlocked[id], omen = omenOf(id), grown = growth(stats(wornGear()), a.tier);
       p.body.append(el('div', {class: 'place' + (open ? '' : ' locked')},
-        el('h2', {}, a.name, el('span', {textContent: ['✚', '✚✚', '✚✚✚'][a.tier], title: 'danger'})),
+        el('h2', {}, a.name, el('span', {textContent: '✚'.repeat(a.tier + (open && grown >= 0.8 ? 2 : 1)), title: 'danger'})),
         el('p', {textContent: open ? a.blurb : LOCK[id]}),
         open ? el('p', {textContent: 'Holds ' + a.yields}) : null,
+        open && G.save.raids ? el('p', {class: 'omen', id: 'omen-' + id}, el('b', {textContent: omen.name + '. '}), omen.text) : null,
+        open && grown >= 0.3 ? el('p', {class: 'grown', textContent: grown >= 0.8 ? 'It has fed well since you first carved here. So have they.' : 'It has grown since you first carved here.'}) : null,
         el('div', {class: 'meta'}, el('span', {textContent: open ? G.save.found[id].length + ' of ' + PLACES[id] + ' places found' : ''}),
           open ? el('button', {textContent: 'Set out', id: 'go-' + id, on: () => { closePanel(); sfx('gate'); startRaid(id); }}) : null)));
     }
@@ -185,13 +189,16 @@ function toVillage(spawn) {
   syncUI();
   aim(clamp(hero.x, -9.5, 9.5), hero.z - 1.4, 1, 1, true);
 }
-function startRaid(id) {
+const TELL = {   // said once, the first time it matters
+  down: 'It is not finished. Cut it again, or lunge through it, before it gets up.',
+};
+function startRaid(id, force) {
   V.leaveVillage();
   clearFx(); clearBanners(); $('hint').hidden = true; waiting = null;
-  Raid.startRaid(id);
+  Raid.startRaid(id, force);
   mode = 'raid';
   syncUI();
-  banner(AREAS[id].name, 'Take what you can. The lantern behind you is the way home.');
+  banner(AREAS[id].name, G.save.raids ? R.night.omen.name + '. ' + R.night.omen.text : 'Take what you can. The lantern behind you is the way home.');
   if (G.save.raids === 0) hint('Push gently to creep. The sleeping dead will not hear you, and a first cut on one hits twice as hard.', 9);
 }
 function showResult(r) {
@@ -382,8 +389,10 @@ function updateHud(dt) {
     $('tonic').disabled = !Raid.tonicCount();
   }
   $('creep').hidden = !(hero.moving && hero.sneak);
+  const stir = $('stir');
+  if (stir.dataset.at !== String(R.night.stage)) { stir.dataset.at = R.night.stage; stir.textContent = STAGES[R.night.stage]; stir.hidden = !R.night.stage; }
   // a named thing that has noticed you gets its own bar
-  const big = R.over ? null : R.enemies.find(e => e.name && !['guard', 'sleep', 'patrol', 'return'].includes(e.state) && Math.hypot(e.x - hero.x, e.z - hero.z) < 18);
+  const big = R.over ? null : R.enemies.find(e => e.name && awake(e) && e.state !== 'hidden' && Math.hypot(e.x - hero.x, e.z - hero.z) < 18);
   $('boss').hidden = !big;
   if (big) { const s = $('boss'); if (s.firstElementChild.textContent !== big.name) s.firstElementChild.textContent = big.name; s.querySelector('i').style.width = Math.max(0, big.hp / big.maxHp * 100) + '%'; }
   const b = $('lunge');
@@ -570,6 +579,7 @@ async function boot(data) {
   R.events.note = id => noteCard(NOTES[id].title, NOTES[id].text);
   R.events.gear = findCard;
   R.events.end = showResult;
+  R.events.once = what => { if (G.save.told[what]) return; G.save.told[what] = 1; persist(); hint(TELL[what], 8); };
   R.events.level = level => { banner('Level ' + level, 'A skill point. Open your satchel to spend it.'); hudKey = ''; };
   V.enterVillage('title');
   mode = 'title';
@@ -590,7 +600,7 @@ const api = {
   render() { renderer.render(scene, camera); },
   mode: () => mode,
   stick(x, y) { stick.x = x; stick.y = y; },
-  go(id) { $('panel').hidden = true; startRaid(id); },
+  go(id, force) { $('panel').hidden = true; startRaid(id, force); },   // force: {omen, walker, grown, scenes: {door, lane, ...}} asks for one night in particular
   village(spawn) { toVillage(spawn || 'home'); },
   gate: openGate, folk: openFolk, stash: openStash, act: doAction, tray: renderTray,
   lunge: (x, z) => Raid.lunge(x, z),

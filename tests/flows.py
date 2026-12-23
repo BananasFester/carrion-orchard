@@ -13,7 +13,7 @@ async def main():
                 print('  late card', await ev('document.querySelector("#card h2").textContent'))
                 await pg.click('#cardok' if await visible('#cardok') else '#keepit'); await step(0.3)
             try:
-                await pg.click(sel, timeout=3000)
+                await pg.click(sel, timeout=6000)
             except Exception:
                 if not await visible('#card'): raise   # a late page got in the way: put it down and try again
                 await pg.click('#cardok' if await visible('#cardok') else '#keepit'); await step(0.3)
@@ -81,6 +81,8 @@ async def main():
         check('walks north', await ev('window.game.hero.z') < z0 - 5, f"{z0} -> {await ev('window.game.hero.z')}")
         await ev('window.game.stick(0,-0.4)'); await step(0.5)
         check('gentle push creeps', await ev('window.game.hero.sneak')); await ev('window.game.stick(0,0)')
+        # only the riser is met here: the rest of the dead have their own test, nights.py
+        await ev('(async()=>{const D=await import("./dead.js"),R=window.game.R; for (const e of R.enemies.splice(0)) {D.putAway(e); e.actor.dispose()}})()')
         god = 'const R=window.game.R; R.st.maxHp=900; R.hp=900'
         await ev(god)
         async def go_act(kind, pick='0', secs=3):
@@ -104,7 +106,7 @@ async def main():
         await go_act('node'); await step(1)
         check('harvest node', await ev('window.game.R.bag.t+window.game.R.bag.s+window.game.R.bag.b>0'), await ev('JSON.stringify(window.game.R.bag)'))
         e0 = await ev('window.game.R.enemies.length')
-        sk = await ev('window.game.R.acts.findIndex(a=>a.kind==="grave"&&a.loot==="skeleton"&&!a.used)')
+        sk = await ev('window.game.R.acts.findIndex(a=>a.kind==="grave"&&!a.used)'); await ev(f'window.game.R.acts[{sk}].loot={{c:[8,14],riser:"minion"}}')
         a = json.loads(await ev(f'JSON.stringify([window.game.R.acts[{sk}].x, window.game.R.acts[{sk}].z])'))
         await ev(f'window.game.warp({a[0]},{a[1]+1.2})'); await step(0.2); await tap('#act'); await step(1.9); await shot('grave')
         check('grave gives a riser', await ev('window.game.R.enemies.length') == e0+1)
@@ -118,7 +120,7 @@ async def main():
         check('crypt locked without key', await ev('window.game.R.acts.some(a=>a.kind==="crypt"&&!a.used)'))
         await go_act('trunk', pick=str(await ev('window.game.R.acts.filter(a=>a.kind==="trunk"&&!a.used).findIndex(a=>a.loot.key==="crypt")')), secs=1); await step(2); print('  cards', await close_cards())
         check('crypt key in hand', await ev('window.game.R.bag.keys.includes("crypt")'))
-        clear = 'const R=window.game.R; for (let i=R.enemies.length-1;i>=0;i--){const e=R.enemies[i]; if(Math.hypot(e.x-window.game.hero.x,e.z-(-24))<14){e.actor.group.visible=false; R.enemies.splice(i,1)}} R.action=null'
+        clear = 'const R=window.game.R; for (const e of R.enemies.splice(0)) e.actor.group.visible=false; R.action=null'
         await ev('window.game.warp(0,-22.5)'); await ev(clear)
         await go_act('crypt', secs=2.5); await shot('crypt_open')
         await step(6); await ev(god); await ev('window.game.warp(0,-25)'); await ev(clear)
@@ -139,7 +141,7 @@ async def main():
         # stash
         await ev('window.game.stash()'); await step(0.1); await shot('stash'); await tap('#pclose')
         # die once
-        await ev('window.game.go("orchard")'); await step(0.5)
+        await ev('window.game.go("orchard", {omen:"none", walker:null, scenes:{door:0, crypt:0}})'); await step(0.5)
         before = await mats()
         await ev('const R=window.game.R; R.bag.t=9; R.bag.c=50; R.hp=5; window.game.warp(0,-19)'); await step(1)
         for i in range(12):

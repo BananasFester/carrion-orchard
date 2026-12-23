@@ -13,7 +13,7 @@ import numpy as np
 from scipy import signal
 
 import lib
-from lib import SR, Score, db
+from lib import SR, Score, db, loudest
 
 
 def L(name, level=0, at=0.0, speed=1.0, cut=None, hp=110, lp=None, into=0.002, out=0.04, back=False):
@@ -92,6 +92,12 @@ SOUNDS = {
     'bolt': [[L('impact_glass_light_003', 0, speed=v, hp=400), L('fire_near', -4, cut=(47.58, 0.2), hp=350, out=0.14)] for v in (1.0, 1.2)],
     'scream': [far(L('elk_2', 0, speed=0.78, cut=(2.0, 3.0), hp=200, into=0.05, out=0.5), L('redfox', -4, 0.35, 0.62, cut=(0.67, 0.6), hp=250, out=0.3), wet=0.3, rt=1.8)],
     'miller': [far(L('elk_2', 0, speed=0.5, cut=(2.0, 3.0), hp=90, into=0.1, out=1.2), L('bison_bellow', 0, 0.3, 0.5, cut=(1.62, 1.32), hp=80, into=0.08, out=0.6), L('grizzly_huff', -3, 0.5, 0.7, cut=(66.3, 3.0), hp=110, into=0.2, out=1.2), wet=0.3, rt=2.2)],
+    # ---- the ones that wait ----
+    'creak': [[L('creak_1', 0, speed=v), L('cloth_3', -9, 0.1, 0.7, hp=300), L('footstep_grass_001', -8, 0.25, 0.6, hp=220)] for v in (0.62, 0.74)] + [[L('creak_2', 0, speed=0.7), L('footstep_grass_004', -8, 0.3, 0.6, hp=220)]],
+    'scratch': [[L('bison_eating', -i * 2, at, 0.95 + i * 0.08, cut=c, hp=700, out=0.06) for i, (at, c) in enumerate(((0, (24.36, 0.2)), (0.16, (38.97, 0.2)), (0.4, (17.88, 0.24))))] + [L(f'impact_wood_light_00{n}', -9, 0.41, 0.8, hp=300)] for n in (1, 3)],
+    'burrow': [[L('avalanche', -2, speed=1.15, cut=(t, 0.55), hp=140, into=0.05, out=0.35), L(f'footstep_snow_00{i}', 0, 0.02, 0.6, hp=220), L(f'footstep_grass_00{i}', -3, 0.14, 0.55, hp=160)] for i, t in enumerate((0.6, 1.4, 2.3))],
+    'howl': [far(L('elk_2', 0, speed=0.62, cut=(2.0, 3.0), hp=180, into=0.4, out=1.4), L('redfox', -3, 0.5, 0.4, cut=(0.65, 0.75), hp=180, into=0.1, out=0.6), L('bison_bellow', -5, 0.3, 0.55, cut=(1.62, 1.32), hp=120, into=0.2, out=0.8), wet=1.1, rt=3.6),
+             far(L('elk_2', 0, speed=0.5, cut=(12.7, 2.4), hp=180, into=0.5, out=1.4), L('redfox', -2, 1.0, 0.34, cut=(7.62, 0.6), hp=180, into=0.1, out=0.6), wet=1.1, rt=3.6)],
     # ---- what the carver learns ----
     'spin': [[L('cloth_4', 0, speed=0.8, cut=(0.0, 0.2), hp=220), L('knife_slice_2', -2, 0.0, 0.6, hp=450, **slice2), L('knife_slice', -2, 0.17, 0.66, hp=450, **slice1), L('knife_slice_2', -2, 0.36, 0.55, hp=450, **slice2), L('cloth_1', -4, 0.2, 0.9, cut=(0.11, 0.2), hp=300)]],
     'splinter': [rattle(-3, 0, 1.25, 4, 0.045) + [L('bighorn', -3, 0.1, 1.5, cut=(5.115, 0.2), hp=450, out=0.12)] + [L('knife_slice', -4, 0.1 + i * 0.035, 1.0 + i * 0.12, hp=900, **slice1) for i in range(4)]],
@@ -113,21 +119,24 @@ SOUNDS = {
 
 
 # ---------- musical cues ----------
+# The same voices as the music, and just as grim. Good news is an open fifth and a bell, never a cheerful chord
 def cue(name, bpm=92, beats=4):
     s = Score(name, name, bpm, beats, 5)
-    s.stem('harp', 46, role=0, pan=-0.2, send=0.5)
-    s.stem('celeste', 8, role=-5, pan=0.25, send=0.6)
-    s.stem('bell', 14, role=-3, send=0.7)
-    s.stem('horns', 60, role=0, send=0.5)
-    s.stem('recorder', 74, role=0, send=0.5)
-    s.stem('cello', 42, role=0, send=0.5)
-    s.stem('low', 43, role=-4, send=0.3)
-    s.stem('strings', 49, role=-8, send=0.5)
-    s.stem('shiver', 44, role=-3, send=0.5)
-    s.stem('choir', 52, role=-4, send=0.6)
-    s.stem('trumpet', 56, role=-6, send=0.5)
-    s.stem('timpani', 47, role=-5, send=0.4)
-    s.stem('glass', 92, role=-6, send=0.6)
+    s.stem('strung', 15, role=0, pan=-0.15, send=0.45, lp=4200)
+    s.stem('bell', 14, 8, role=-3, pan=0.1, send=0.8, slow=2)
+    s.stem('small', 14, 8, role=-6, pan=0.2, send=0.7)
+    s.stem('box', 10, role=-3, pan=0.15, send=0.5, drift=14)
+    s.stem('cello', 42, role=0, pan=0.08, send=0.5, sing=0.4, wail=40)
+    s.stem('men', 52, role=-2, send=0.65, slow=2, sing=0.3, lp=2200)
+    s.stem('hum', 53, role=-4, pan=-0.2, send=0.6, sing=0.4, lp=1800)
+    s.stem('low', 49, role=-7, send=0.45, slow=2, grit=0.25)
+    s.stem('bass', 43, role=-7, send=0.3, grit=0.4)
+    s.stem('bones', 57, role=0, pan=0.1, send=0.5, sing=0.2, grit=0.12)
+    s.stem('shiver', 44, role=-4, pan=0.15, send=0.5, lp=4500)
+    s.stem('ghost', 0, role=-3, pan=-0.2, send=0.7, back=True, lp=2600)
+    s.stem('thud', 0, role=-3, send=0.5, slow=2, grit=0.45)
+    s.stem('timpani', 47, role=-4, send=0.4, grit=0.3, lp=1800)
+    s.stem('heart', 116, 8, role=-3, send=0.2, grit=0.7, lp=1100)
     s.stem('wood', 115, role=-2, send=0.4)
     return s
 
@@ -137,63 +146,67 @@ def run(s, stem, keys, step=0.08, at=0.0, vel=70, ring=2.0):
         s.note(stem, at + i * step, ring, lib.pitch(k), min(120, vel + i * 2))
 
 
+def held(s, stem, keys, at, length, vel, slide=0):
+    for k in keys.split():
+        s.note(stem, at, length, lib.pitch(k), vel, slide)
+
+
 def cues():
     out = {}
 
     def add(s, **how):
-        out[s.name] = (s, {'wet': 0.32, 'rt': 2.2, 'tail': 1.6, 'master': False, **how})
-    s = cue('find1'); s.line('harp', 0, 'D5:.5 A5:1.5 r:2', 78); s.line('celeste', 0, 'r:.5 A5:1.5 r:2', 62); add(s)
-    s = cue('find2'); run(s, 'harp', 'D4 A4 D5 F5', 0.16, vel=74); s.line('harp', 0, 'r:.75 A5:1.25 r:2', 84); s.line('celeste', 0, 'r:.75 A5:.5 D6:1.25 r:1.5', 66)
-    s.note('choir', 0.6, 2.0, lib.pitch('D4'), 60); s.note('choir', 0.6, 2.0, lib.pitch('A4'), 60); add(s)
-    s = cue('find3', 84); run(s, 'harp', 'D3 A3 D4 F4 A4 D5 F5 A5 D6', 0.09, vel=68)   # a relic: the village tune, in horns
-    s.line('horns', 0, 'r:1 A3:.5 D4:.5 E4:.5 F4:1.5 | D4:3 r:1', 92); s.line('celeste', 0, 'r:3 A5:.5 D6:.5 | F6:2 r:2', 66)
-    for k in ('D4', 'F4', 'A4'):
-        s.note('choir', 1.0, 6.0, lib.pitch(k), 74)
-    s.note('bell', 2.5, 3, lib.pitch('D4'), 84); s.note('low', 1.0, 6, lib.pitch('D2'), 78); add(s, tail=2.2)
-    s = cue('level', 104); run(s, 'harp', 'A3 D4 F4 A4 D5 F5 A5', 0.07, vel=70)
-    s.line('horns', 0, 'r:.5 A3:.5 D4:.5 E4:.5 F4:1 G4:1 | A4:3 r:1', 96); s.line('trumpet', 0, 'r:2.5 F4:.5 G4:1 | A4:3 r:1', 80)
-    for k in ('F3', 'C4', 'F4'):
-        s.note('strings', 4, 3, lib.pitch(k), 84)
-    run(s, 'harp', 'F4 A4 C5 F5 A5 C6', 0.08, 4, 74); s.note('bell', 4, 3, lib.pitch('F4'), 80)
-    s.hits('timpani', 0, 1, 0.5, k38='.......o'); s.note('timpani', 4, 1.5, lib.pitch('F2'), 96); s.note('low', 4, 3, lib.pitch('F2'), 80); add(s, tail=2.0)
-    s = cue('learn', 96); s.line('celeste', 0, 'D5:.5 F5:.5 A5:.5 E5:2.5', 76); run(s, 'harp', 'D3 A3 E4 F4', 0.12, vel=62)
-    for k in ('D4', 'A4'):
-        s.note('glass', 0, 3.4, lib.pitch(k), 66)
-    add(s)
-    s = cue('ready', 120); s.line('celeste', 0, 'A5:.25 D6:.75 r:3', 60); add(s, wet=0.2, tail=0.5)
-    s = cue('discover', 76)   # a new place
-    s.line('horns', 0, 'A3:1 D4:1.5 E4:.5 F4:1 | E4:3 r:1', 74)
-    for k in ('D3', 'A3', 'E4'):
-        s.note('strings', 0, 7, lib.pitch(k), 74)
-    s.note('low', 0, 7, lib.pitch('D2'), 70); s.note('bell', 4, 3, lib.pitch('A4'), 60); run(s, 'harp', 'D3 A3 D4 F4 A4', 0.14, 0, 60); add(s, tail=2.0)
-    s = cue('home', 84, 3); s.line('recorder', 0, 'A4:1 D5:1.5 E5:.5 | F5:1.5 E5:.5 D5:1 | D5:3', 82)
-    run(s, 'harp', 'D3 A3 D4 F4', 0.5, 0, 60, 3); run(s, 'harp', 'A#2 F3 A#3 D4', 0.5, 3, 60, 3); run(s, 'harp', 'D3 A3 D4 F#4 A4', 0.2, 6, 62, 3)
-    s.note('bell', 0, 3, lib.pitch('D4'), 74); s.note('strings', 0, 6, lib.pitch('F3'), 70); s.note('strings', 6, 3, lib.pitch('F#3'), 72); s.note('strings', 0, 9, lib.pitch('A3'), 70); add(s, tail=2.0)
-    s = cue('death', 58); s.line('cello', 0, 'F3:1 E3:1 D3:1.5 C#3:.5 | A2:3 r:1', 84)
-    s.note('bell', 0, 4, lib.pitch('D4'), 78); s.note('bell', 4, 4, lib.pitch('D4'), 66); s.note('low', 0, 4, lib.pitch('D2'), 76); s.note('low', 4, 3, lib.pitch('A1'), 74)
-    for k in ('D3', 'A3', 'F4'):
-        s.note('strings', 0, 3.5, lib.pitch(k), 62)
-    add(s, tail=2.4)
-    s = cue('down', 88)   # the Miller is still
-    s.line('horns', 0, 'A3:.5 D4:.5 E4:.5 F4:2.5 | D4:4', 104); s.line('trumpet', 0, 'r:1.5 A4:2.5 | F#4:4', 88)
-    for k, a, d in (('D4', 1.5, 2.5), ('F4', 1.5, 2.5), ('D4', 4, 4), ('F#4', 4, 4), ('A4', 1.5, 6.5)):
-        s.note('choir', a, d, lib.pitch(k), 92)
-    s.hits('timpani', 0, 1, 0.25, k38='x..o....--oooxxx'); s.note('timpani', 4, 3, lib.pitch('D2'), 116); s.note('low', 0, 8, lib.pitch('D2'), 92)
-    s.note('bell', 4, 4, lib.pitch('D4'), 96); run(s, 'harp', 'D3 F#3 A3 D4 F#4 A4 D5', 0.08, 4, 72); add(s, tail=2.6)
-    s = cue('built', 100); s.note('wood', 0, .3, 52, 100); s.note('wood', .5, .3, 52, 90); s.line('harp', 0, 'r:1 F4:.5 A4:.5 C5:2', 80); s.line('celeste', 0, 'r:2 C5:.25 F5:1.75', 66); add(s)
-    s = cue('bell', 60); s.note('bell', 0, 4, lib.pitch('D4'), 96); add(s, wet=0.4, rt=3.0)
-    s = cue('toll', 60); s.note('bell', 0, 4, lib.pitch('A3'), 104); s.note('bell', 0, 4, lib.pitch('A#3'), 70); s.note('low', 0, 3, lib.pitch('A1'), 80); add(s, wet=0.45, rt=3.4)
-    s = cue('pray', 70)
-    for k in ('D4', 'A4', 'D5'):
-        s.note('choir', 0, 3.4, lib.pitch(k), 78)
-    s.note('bell', 0, 3, lib.pitch('D5'), 60); run(s, 'harp', 'D4 A4 D5 E5 A5', 0.14, 0.2, 56); add(s, wet=0.45, rt=3.2)
-    s = cue('key', 84); s.line('celeste', 0, 'A5:.5 Eb5:.5 D5:3', 78); s.line('harp', 0, 'D4:1 D3:3', 64); s.note('glass', 0, 3, lib.pitch('D4'), 70); add(s)
+        out[s.name] = (s, {'wet': 0.32, 'rt': 2.4, 'tail': 1.6, 'master': False, 'dark': 0.38, **how})
+    s = cue('find1'); run(s, 'strung', 'D3 A3 D4', 0.2, vel=84); s.note('small', 0.4, 2, lib.pitch('A3'), 60); add(s, tail=1.2)
+    s = cue('find2'); run(s, 'strung', 'D3 A3 Eb4 D4', 0.24, vel=84); held(s, 'hum', 'D3 A3', 0.5, 2.2, 76); s.note('small', 0.72, 2, lib.pitch('D4'), 74); add(s)
+    s = cue('find3', 84)   # a relic. Somebody was buried with it
+    s.line('bones', 0, 'A2:.5 D3:.75 Eb3:.75 F3:2 | D3:4', 96); held(s, 'men', 'D3 A3', 1.9, 6, 92); held(s, 'low', 'D2 A2 Eb3', 0, 4, 80); held(s, 'low', 'D2 A2 D3', 4, 4, 84)
+    s.note('bell', 0, 4, lib.pitch('D3'), 90); s.note('bell', 4, 4, lib.pitch('D3'), 78); s.note('thud', 0, 3, lib.pitch('D1'), 96); add(s, tail=2.2)
+    s = cue('level', 88)   # what the ground taught you
+    s.line('cello', 0, 'A2:.5 D3:.5 Eb3:.5 F3:.5 A3:2 | A3:3 r:1', 96); held(s, 'men', 'D3 A3', 2, 4.5, 100); held(s, 'men', 'F3', 4, 2.5, 88); held(s, 'low', 'D2 A2 F3', 2, 4.5, 90)
+    s.note('timpani', 0, 1, lib.pitch('D2'), 96); s.note('timpani', 2, 2, lib.pitch('D2'), 118); s.note('thud', 2, 4, lib.pitch('D1'), 110); s.note('bell', 2, 4, lib.pitch('D3'), 92); add(s, tail=2.0)
+    s = cue('learn', 96); held(s, 'ghost', 'D3 A3', 0, 1, 90); held(s, 'hum', 'D3 F3 A3', 1, 2.6, 86); s.note('bell', 1, 3, lib.pitch('A3'), 82); s.note('thud', 1, 2, lib.pitch('D2'), 74); add(s)
+    s = cue('ready', 120); s.line('strung', 0, 'D4:.25 A4:.75 r:3', 70); add(s, wet=0.2, tail=0.5)
+    s = cue('discover', 66)   # a new place, and it was here first
+    s.line('cello', 0, 'A2:1 D3:1.5 Eb3~D3:1.5 | D3:3 r:1', 86); held(s, 'hum', 'D3 Eb3', 1, 3, 70); held(s, 'low', 'D2 A2 Eb3', 0, 6.5, 76); held(s, 'bass', 'D2', 0, 6.5, 80)
+    s.note('bell', 2.5, 4, lib.pitch('D3'), 74); held(s, 'ghost', 'D2 Ab2', 0.5, 2, 84); add(s, tail=2.2)
+    s = cue('home', 66, 3)   # the burial song. They had begun it already
+    s.line('men', 0, 'A2:1 D3:1.5 Eb3:.5 | F3:1.5 Eb3:.5 D3:1 | D3:3', 92); s.line('cello', 0, 'r:3 | A3~Ab3:3 | A3:3', 78)
+    held(s, 'low', 'D2 A2', 0, 9, 74); held(s, 'bass', 'D2', 0, 9, 78)
+    for at in (0, 3, 6):
+        s.note('bell', at, 3, lib.pitch('D3'), 84); s.note('heart', at, 1, 38, 92)
+    add(s, tail=2.2)
+    s = cue('death', 54); s.line('cello', 0, 'F3~Eb3:1.5 D3:1.5 r:1 | Eb3~A2:4', 92)
+    held(s, 'men', 'D3 A3', 0, 4, 84, -1); held(s, 'men', 'C#3 G#3', 4, 4, 80, -7); held(s, 'low', 'D2 A2 Eb3', 0, 7, 84)
+    s.note('bell', 0, 4, lib.pitch('D3'), 96); s.note('bell', 4, 4, lib.pitch('D3'), 80); s.note('thud', 0, 4, lib.pitch('D1'), 116)
+    for at, v in ((0.9, 110), (1.2, 86), (2.2, 100), (2.5, 78), (3.8, 90), (4.2, 66), (6.0, 80)):   # and then it does not
+        s.note('heart', at, 0.6, 36, v)
+    add(s, tail=2.6)
+    s = cue('down', 80)   # the Miller is still. The only time the tune gets home, and it finds nobody there
+    s.line('bones', 0, 'A2:.5 D3:.5 Eb3:1 F3:2 | Eb3:1 D3:3', 114); s.line('bones', 0, 'A2:.5 D3:.5 Eb3:1 F3:2 | Eb3:1 D3:3', 104, shift=-12)
+    held(s, 'men', 'D3 A3 F4', 2, 2, 108); held(s, 'men', 'D3 A3 D4', 5, 3, 112); held(s, 'low', 'D2 A2 Eb3', 0, 5, 100); held(s, 'low', 'D2 A2', 5, 3, 104)
+    s.hits('timpani', 0, 1, 0.25, k38='x..o....--oooxxx'); s.note('timpani', 5, 3, lib.pitch('D2'), 118); s.note('thud', 5, 3, lib.pitch('D1'), 118)
+    s.note('bell', 0, 4, lib.pitch('D3'), 92); s.note('bell', 5, 4, lib.pitch('D3'), 104); add(s, tail=2.8)
+    s = cue('built', 100); s.note('wood', 0, .3, 52, 100); s.note('wood', .5, .3, 52, 90); run(s, 'strung', 'D3 A3', 0.12, 1, 86); s.note('small', 1, 2.4, lib.pitch('D4'), 66); add(s)
+    s = cue('bell', 60); s.note('bell', 0, 4, lib.pitch('D3'), 96); add(s, wet=0.4, rt=3.0)
+    s = cue('toll', 60); s.note('bell', 0, 4, lib.pitch('A2'), 104); s.note('bell', 0, 4, lib.pitch('A#2'), 74); held(s, 'low', 'A1', 0, 3, 80); add(s, wet=0.45, rt=3.4)
+    s = cue('pray', 66); held(s, 'men', 'D3 A3', 0, 3.4, 92); held(s, 'hum', 'Eb4', 0.4, 1.5, 70, -1); s.note('bell', 0, 3, lib.pitch('A3'), 70); held(s, 'low', 'D2', 0, 3.4, 70); add(s, wet=0.45, rt=3.4)
+    s = cue('key', 80); held(s, 'ghost', 'D3 Ab3', 0, 1, 92); s.line('strung', 0, 'r:1 A3:.5 Eb4:.5 D4:2', 88); s.note('bell', 1, 3, lib.pitch('Ab3'), 70); s.note('thud', 1, 3, lib.pitch('D2'), 92); add(s)
     s = cue('no', 120); s.line('wood', 0, 'G4:.35 D4:3.65', 92); add(s, wet=0.12, rt=0.8, tail=0.1)
-    s = cue('dread', 90)   # something with a name has seen you
-    for k, v in (('D3', 88), ('Eb3', 80), ('A3', 84)):
-        s.note('shiver', 0, 3.5, lib.pitch(k), v)
-    s.swell('shiver', 0, 1, 60, 127, 90, 40); s.note('timpani', 0, 1, lib.pitch('D2'), 110); s.note('timpani', 1.5, 2, lib.pitch('D2'), 90); s.note('low', 0, 3.5, lib.pitch('D2'), 96); add(s)
-    s = cue('gem', 92); run(s, 'celeste', 'D5 Eb5 A5', 0.2, 0, 72); s.note('glass', 0, 2.4, lib.pitch('A4'), 74); s.note('bell', 0.4, 2, lib.pitch('D5'), 44); add(s)
+    s = cue('dread', 84)   # something with a name has seen you
+    held(s, 'shiver', 'D3 Eb3 A3', 0, 3.5, 92); held(s, 'bones', 'D3 Eb3', 0, 3.2, 106, -2); s.swell('shiver', 0, 1, 50, 127, 90, 40)
+    s.note('timpani', 0, 1, lib.pitch('D2'), 116); s.note('timpani', 1.5, 2, lib.pitch('D2'), 96); s.note('thud', 0, 3.5, lib.pitch('D1'), 116); held(s, 'low', 'D2 Ab2', 0, 3.5, 104); add(s)
+    s = cue('gem', 76); s.note('heart', 0, 0.6, 38, 112); s.note('heart', 0.4, 0.6, 36, 88); held(s, 'hum', 'D3 Eb3 A3', 0, 2.2, 84); s.note('heart', 1.6, 0.6, 38, 96); s.note('small', 0, 2, lib.pitch('Ab3'), 60); add(s)
+    # the place has noticed you: it listens, it follows, it is awake
+    s = cue('stir', 60); held(s, 'ghost', 'D2 Ab2 A3', 0, 2, 96); s.note('thud', 2, 3, lib.pitch('D1'), 106); s.note('bell', 2, 3, lib.pitch('Ab2'), 84); held(s, 'hum', 'D3 Eb3', 2, 2.6, 74, -1); held(s, 'low', 'D2 Ab2', 0, 4.4, 70); s.swell('low', 0, 1, 10, 90, 110, 50); add(s, wet=0.4, rt=3.0)
+    s = cue('hunted', 72); held(s, 'bones', 'D2 Eb2', 0, 3.6, 112, 1); held(s, 'bones', 'A2', 0, 3.6, 106, -1); held(s, 'shiver', 'Eb4 E4 Bb4', 0, 4.4, 92, 3); s.swell('shiver', 0, 1, 10, 60, 124)
+    for at, v in ((0, 118), (0.4, 96), (1.6, 112), (2.0, 92), (3.2, 118), (3.6, 100)):
+        s.note('timpani', at, 1, lib.pitch('D2'), v); s.note('heart', at, 0.6, 36, v)
+    held(s, 'low', 'D2 Ab2 Eb3', 0, 4.4, 100); s.note('thud', 0, 4, lib.pitch('D1'), 112); add(s, wet=0.36, rt=2.8)
+    s = cue('awake', 66); held(s, 'bones', 'D3 Eb3 Ab3', 0, 4.4, 122, 2); held(s, 'bones', 'D2', 0, 4.4, 118); held(s, 'men', 'D3 Eb3 A3 Bb3', 0, 5, 118, 1); held(s, 'shiver', 'A4 Bb4 Eb5', 0, 4.6, 112, 6)
+    s.swell('shiver', 0, 1, 20, 90, 127); s.swell('men', 0, 1, 60, 127); held(s, 'low', 'D2 A2 Eb3', 0, 5, 112)
+    for at in (0, 2, 4):
+        s.note('bell', at, 3, lib.pitch('D3'), 106); s.note('timpani', at, 1.5, lib.pitch('D2'), 122); s.note('thud', at, 2, lib.pitch('D1'), 118)
+    add(s, wet=0.38, rt=3.2, tail=2.4)
     return out
 
 
@@ -214,8 +227,29 @@ def drums():
         s.hits('wood', bar, 1, 0.25, k60='....-.......o.-.'); s.hits('wood', bar + 1, 1, 0.25, k60='....-.....o...-.')
     s.hits('kit', 7, 1, 0.25, k38='..........--oooo')
     for v in s.notes.values():   # three turns, note for note the same
-        v += [(b + 32 * t, d, k, vel) for t in (1, 2) for b, d, k, vel in v]
+        v += [(b + 32 * t, *rest) for t in (1, 2) for b, *rest in v]
     s.loose = 0
+    return s
+
+
+def hunted():
+    """The place has noticed you. A heart, a breath too close, and nails on the other side of a board. 16 seconds that repeat, with no pitch, so it sits under any of the music."""
+    s = Score('dread', 'dread', 60, 4, 9)
+    s.tape('heart', role=0, send=0.25, grit=0.8, hp=70, lp=2600)
+    s.tape('breath', role=-7, pan=0.3, send=0.4, grit=0.25, lp=2600)
+    s.tape('nails', role=-15, pan=-0.45, send=0.6, lp=4200)
+    s.tape('deep', role=-13, send=0.3, grit=0.4, lp=700)
+    for turn in range(3):
+        t = turn * 16
+        for i in range(10):
+            for at, name, speed, level in ((0, 'impact_punch_medium_001', 0.85, 0), (0, 'impact_soft_heavy_000', 0.62, -5), (0.34, 'impact_punch_medium_000', 0.72, -4), (0.34, 'impact_soft_heavy_003', 0.55, -9)):
+                s.cut('heart', t + i * 1.6 + at, name, 0, 0.4, speed, level, 0.004, 0.2, hp=45)
+        for at, start, length, level in ((0.6, 66.3, 1.5, 0), (3.6, 41.3, 0.8, -4), (6.0, 68.0, 1.4, -1), (9.0, 43.0, 0.8, -5), (11.4, 66.3, 1.3, 0), (14.2, 41.3, 0.7, -4)):   # in, and out
+            s.cut('breath', t + at, 'grizzly_huff', start, length, 0.55, level, 0.5, 0.7, hp=160)
+        for at in (4.9, 5.2, 5.45, 12.6, 13.0):
+            s.cut('nails', t + at, 'bison_eating', 24.36, 0.22, 0.7, 0, 0.01, 0.1, hp=600)
+        for at in (0, 8):
+            s.cut('deep', t + at, 'bison_long', 23.0, 2.4, 0.26, 0, 3, 4, hp=45)
     return s
 
 
@@ -238,6 +272,9 @@ LOOPS = {
 }
 
 
+PLAYED = {'fight': (drums, -19), 'dread': (hunted, -21)}
+
+
 def main():
     a = lib.options(__doc__)
     files = {p.stem: p for d in a.foley for p in sorted(Path(d).rglob('*')) if p.suffix in ('.ogg', '.mp3')}
@@ -249,11 +286,6 @@ def main():
     used = sorted({l['name'] for k in want for one in SOUNDS[k] for l in (one['layers'] if isinstance(one, dict) else one)})
     with ThreadPoolExecutor(12) as ex:
         raw = dict(zip(used, ex.map(lambda n: lib.load(a, files[n]), used)))
-
-    def loudest(x):
-        w = int(0.15 * SR)
-        p = np.convolve(x ** 2, np.ones(w) / w, 'same') if len(x) > w else np.array([(x ** 2).sum() / w])
-        return np.sqrt(p.max())
 
     def layer(l):
         x = raw[l['name']]
@@ -309,10 +341,11 @@ def main():
 
     # loops
     def roll(name):
-        if name == 'fight':   # rendered three times over: the middle turn already holds the ring of the one before
-            x, _ = lib.mix(a, drums(), wet=0.25, rt=1.6, tail=3, master=False)
+        if name in PLAYED:   # rendered three times over: the middle turn already holds the ring of the one before
+            score, level = PLAYED[name]
+            x, _ = lib.mix(a, score(), wet=0.25, rt=1.6, tail=3, master=False)
             at = int(15.95 * SR)   # just before a beat, where nothing is being struck
-            return 16, -19, lib.squeeze(lib.highpass(x, 40), -24, 2.2)[at:at + 16 * SR]
+            return 16, level, lib.squeeze(lib.highpass(x, 40), -24, 2.2)[at:at + 16 * SR]
         sec, level, layers = LOOPS[name]
         out = np.zeros((sec * SR, 2))
         for rec, start, speed, hp, lp, lv in layers:
@@ -333,7 +366,7 @@ def main():
         lib.encode(a, np.concatenate([x, x[:int(1.2 * SR)]]), a.out / 'loops' / f'{name}.mp3', 6)   # a little more than one turn, so the repeat never touches the ends of the file
     if not a.only or 'loops' in a.only:
         with ThreadPoolExecutor(6) as ex:
-            list(ex.map(save_loop, ['fight', *LOOPS]))
+            list(ex.map(save_loop, [*PLAYED, *LOOPS]))
 
     # pack
     pack, rows = {}, []

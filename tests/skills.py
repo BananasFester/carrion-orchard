@@ -5,8 +5,8 @@ from harness import *
 # puts five of the dead around the carver, wherever `at` says. Everything else is taken away
 STAGE = '''(o)=>{ const g=window.game, s=g.G.save;
   Object.assign(s, {xp: 4180, skills: o.skills, slots: [o.id, null], up: {smith:0,setter:0,stitcher:0,widow:0}});
-  g.go('orchard'); g.step(0.1); const R=g.R, all=R.enemies.splice(0); g.warp(0, 18);
-  const pick=all.filter(e=>e.kind==='minion').slice(0, o.at.length); all.filter(e=>!pick.includes(e)).forEach(e=>e.actor.dispose());
+  g.go('orchard', {omen:'none', walker:null, grown:0, scenes:{door:0,lane:0,gourds:0,hanged:0,widows:0,camp:0,shrine:0,rows:0}}); g.step(0.1); const R=g.R, all=R.enemies.splice(0); g.warp(0, 18);
+  const pick=all.filter(e=>e.kind==='minion'&&e.state!=='under').slice(0, o.at.length); all.filter(e=>!pick.includes(e)).forEach(e=>e.actor.dispose());
   pick.forEach((e,i)=>{ e.x=e.hx=o.at[i][0]; e.z=e.hz=o.at[i][1]; e.state=o.at[i][2]||'recover'; e.t=0; e.dur=99; e.cd=99; e.hp=e.maxHp=50; e.to=null; R.enemies.push(e); });
   g.hero.yaw=Math.PI; R.swingCd=99; window.dead=()=>R.enemies.map(e=>({lost:+(50-e.hp).toFixed(2), state:e.state, held:+e.held.toFixed(2), x:e.x, z:e.z})); }'''
 
@@ -46,12 +46,12 @@ async def main():
         await tap('#unlearn'); check('forgetting asks first', await ev('window.game.G.save.skills.spin') == 1)
         await tap('#unlearn'); check('forgetting gives the points back', await ev('Object.keys(window.game.G.save.skills).length') == 0 and '2 points' in await ev('document.querySelector(".level").textContent'))
         await tap('#pclose')
-        await ev('window.game.go("orchard")'); await step()
+        await ev('window.game.go("orchard", {omen:"none", walker:null, scenes:{door:0, lane:0}})'); await step()
         check('no ability, no button', not await shown('#art0') and not await shown('#art1'))
 
         # experience: from the dead, kept even if you fall
         x0 = await ev('window.game.G.save.xp')
-        await ev('(()=>{const g=window.game,R=g.R,e=R.enemies.find(e=>e.kind==="minion"); g.G.save.xp=178; e.hp=0.1; e.state="recover"; e.dur=99; e.x=g.hero.x; e.z=g.hero.z-1.2; R.swingCd=0; g.step(1)})()')
+        await ev('(()=>{const g=window.game,R=g.R,e=R.enemies.find(e=>e.kind==="minion"&&e.state!=="under"); R.night.again=0; g.G.save.xp=178; e.hp=0.1; e.state="recover"; e.dur=99; e.x=g.hero.x; e.z=g.hero.z-1.2; R.swingCd=0; g.step(1)})()')
         check('carving teaches, and a level is told', await ev('window.game.G.save.xp') == 182 and await ev('JSON.parse(localStorage.getItem("co-save2")).xp') == 182, f'{x0}, then {await ev("window.game.G.save.xp")}')
         check('it asks you to spend the point', await ev('document.querySelector("#bag .badge").textContent') == '3')
 
@@ -85,7 +85,7 @@ async def main():
         await step(3); check('then let go', all(e['held'] == 0 for e in await dead()) and await ev('window.game.R.arts.graves.length') == 0)
 
         await stage('ward', [[0, 16.4]]); await tap('#art0'); await step(0.3); await shot('ward')
-        bite = 'const e=window.game.R.enemies[0]; e.dmg=%d; e.state="windup"; e.type="arc"; e.t=0; e.windup=0.1; e.dir={x:0,z:1}; e.x=window.game.hero.x; e.z=window.game.hero.z-1.4'
+        bite = 'const e=window.game.R.enemies[0]; e.dmg=%d; e.state="windup"; e.move={how:"arc",reach:1.9,wide:1.1,rest:9}; e.swing=e.actor.play("Idle_Combat"); e.t=0; e.dur=0.1; e.dir={x:0,z:1}; e.x=window.game.hero.x; e.z=window.game.hero.z-1.4'
         await ev(bite % 40); await step(0.4); check('Bone Ward takes the blow', await ev('window.game.R.hp') == 100 and abs(await ev('window.game.R.arts.ward.left') - 20) < 1e-6, str(await ev('window.game.R.hp')))
         await ev(bite % 30); await step(0.4); check('and lets through what it cannot', await ev('window.game.R.hp') == 90 and await ev('window.game.R.arts.ward===null'), str(await ev('window.game.R.hp')))
 
