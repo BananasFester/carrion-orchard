@@ -118,7 +118,7 @@ async def wear(p):
     # and home again
     await ev('window.game.go("orchard")'); await step()
     await ev('''(()=>{const g=window.game,x={...g.makeGear('coat','drover',2),id:'kept-coat',perks:['deep']}; g.R.bag.gear.push(x); g.R.events.gear(x)})()'''); await tap('#useit')
-    check('deep pockets', await ev('window.game.R.st.capacity') == 30 + 11 + 10, str(await ev('window.game.R.st.capacity')))
+    check('deep pockets', await ev('window.game.R.st.capacity') == 40 + 11 + 10, str(await ev('window.game.R.st.capacity')))
     await ev('const R=window.game.R; window.game.warp(R.exit.x,R.exit.z); R.wentOut=true; window.game.act()'); await step(3)
     await tap('#rNext'); await step()
     check('brought home, still worn', await ev('window.game.G.save.worn.coat') == 'kept-coat')
@@ -132,7 +132,7 @@ async def wear(p):
     worn = await ev('(()=>{const s=window.game.G.save; return [s.weapon,s.charm,...Object.values(s.worn)]})()')
     check("he offers nothing for what you wear, or for your brother's coat", not set(for_sale) & {*worn, 'elias-coat'} and 'my-butcher' in for_sale, str(for_sale))
     silver = await ev('window.game.G.save.silver'); await tap('#sell-my-butcher')
-    check('sold', await ev('window.game.G.save.silver') == silver + 8 and not await ev('window.game.G.save.gear.some(g=>g.id==="my-butcher")')); await shot('tally'); await tap('#pclose')
+    check('sold', await ev('window.game.G.save.silver') == silver + 5 and not await ev('window.game.G.save.gear.some(g=>g.id==="my-butcher")')); await shot('tally'); await tap('#pclose')
 
     # a chest has a bottom
     kept = await ev('''(()=>{const g=window.game,s=g.G.save; g.go('orchard'); for (let i=0;i<80;i++) g.R.bag.gear.push(g.makeGear('hood','burial',i<70?0:3)); const R=g.R; g.warp(R.exit.x,R.exit.z); R.wentOut=true; g.act(); g.step(3);
@@ -147,9 +147,21 @@ async def wear(p):
     report(errs)
     await b.close()
 
+async def belt(p):
+    b, pg, errs = await open_page(p, w=390, h=750, scale=1)
+    ev = pg.evaluate
+    await ev('window.game.manual(true)'); await pg.tap('#enter', timeout=20000); await ev('window.game.step(0.2)')
+    r = await ev('''async () => { const g = window.game, s = g.G.save, R = g.R, {tonicCount} = await import('./raid.js'), D = await import('./dead.js'), out = {}; s.tonics = 7; g.go('orchard', {omen: 'none', walker: null, grown: 0}); for (const e of R.enemies.splice(0)) D.letGo(e); R.traps = []; g.step(0.2);
+      const drink = () => { R.hp = 1; g.drink(); return R.hp > 1; }; out.start = tonicCount(); out.free = R.free; out.drunk = [drink(), drink(), tonicCount()]; g.title(); document.getElementById('enter').click(); for (const e of R.enemies.splice(0)) D.letGo(e); out.back = tonicCount();
+      out.last = [drink(), drink(), drink(), s.tonics]; R.bag.tonics = 1; out.found = [tonicCount(), drink(), s.tonics, tonicCount()]; g.village(); g.go('orchard', {omen: 'none', walker: null}); out.next = tonicCount(); return out; }''')
+    check('three tonics of your own fit on the belt, however many you own', r['start'] == 3 + r['free'] and r['drunk'] == [True, True, 1 + r['free']] and r['free'] == 1, str(r))   # one is always with you, and is drunk first
+    check('and going back to a raid does not fill it again', r['back'] == r['drunk'][2] and r['last'] == [True, True, False, 4], str(r))
+    check('what you find comes on top, and the next raid starts with three again', r['found'] == [1, True, 4, 0] and r['next'] == 3 + r['free'], str(r))
+    report(errs); await b.close()
+
 async def main():
     async with async_playwright() as p:
-        parts = {'wear': wear, 'looks': looks}
+        parts = {'wear': wear, 'looks': looks, 'belt': belt}
         await asyncio.gather(*[parts[n](p) for n in sys.argv[1:] or parts])
 asyncio.run(main())
 finish()

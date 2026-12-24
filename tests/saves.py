@@ -1,5 +1,6 @@
 """Saves must survive updates: older saves, hand-over from the host page, and no storage at all."""
 import asyncio, json
+from pathlib import Path
 from harness import *
 
 # as the game wrote it before there were clothes and skills
@@ -31,7 +32,7 @@ async def main():
         report(errs); await b.close()
         # a village from before there were clothes and skills
         b, pg, errs = await fresh(p, put(BEFORE))
-        look = """(async()=>{const S=await import('./skills.js'), s=window.game.G.save; return {mats:s.mats, silver:s.silver, roof:s.roof, tavern:s.layout.some(i=>i.t==='tavern'), folk:s.layout.filter(i=>i.t.startsWith('f_')).length,
+        look = """(async()=>{const S=await import('./skills.js'), s=window.game.G.save, kept=m=>Object.fromEntries(Object.entries(m).filter(([k,n])=>n||'tsb'.includes(k))); return {mats:kept(s.mats), silver:s.silver, roof:s.roof, tavern:s.layout.some(i=>i.t==='tavern'), folk:s.layout.filter(i=>i.t.startsWith('f_')).length,
           weapon:s.weapon, charm:s.charm, coats:s.gear.filter(g=>g.id==='elias-coat').length, gear:s.gear.length, xp:s.xp, points:S.points(), slots:s.slots, chapel:s.unlocked.chapel}})()"""
         want = {'mats': BEFORE['mats'], 'silver': 77, 'roof': 'moss', 'tavern': True, 'folk': 8, 'weapon': 'gold1', 'charm': 'gold2', 'coats': 1, 'gear': 3, 'xp': 134, 'points': 2, 'slots': [None, None], 'chapel': True}
         got = await pg.evaluate(look); check('an older village keeps everything, and gains the coat and what it has learned', got == want, str(got))
@@ -42,10 +43,21 @@ async def main():
         await pg.reload(); await until_ready(pg, 'window.game && window.game.ready', errs)
         check('nothing is given twice', await pg.evaluate(look) == want)
         report(errs); await b.close()
+        # a raid left half way in the game as it was before the places grew. That place is no more, so you are home, with everything you carried
+        old = json.loads((Path(__file__).parent / 'old' / 'raid-1.json').read_text(encoding='utf-8')); bag = old['raid']['bag']
+        b, pg, errs = await fresh(p, put(old)); check('a raid from before the places grew can still be gone back to', (await pg.evaluate('document.getElementById("enter").textContent')).startswith('Go back to '))
+        await pg.tap('#enter'); await pg.evaluate('window.game.step(0.3)'); said = await pg.evaluate('document.getElementById("card").innerText'); await pg.tap('#cardok')
+        got = await pg.evaluate('''(()=>{const s=window.game.G.save; return {mode:window.game.mode(), raid:s.raid, raids:s.raids, mats:['t','s','b'].map(k=>s.mats[k]), silver:s.silver, hearts:s.hearts, gear:s.gear.map(x=>x.id), weapon:s.weapon, worn:s.worn, up:s.up, xp:s.xp, skills:s.skills, layout:s.layout.length, roof:s.roof, notes:s.notes}})()''')
+        want = {'mode': 'village', 'raid': None, 'raids': old['raids'] + 1, 'mats': [old['mats'][k] + bag[k] for k in 'tsb'], 'silver': old['silver'] + bag['c'], 'hearts': old['hearts'] + bag['h'], 'gear': [x['id'] for x in old['gear'] + bag['gear']],
+                **{k: old[k] for k in ('weapon', 'worn', 'up', 'xp', 'skills', 'roof', 'notes')}, 'layout': len(old['layout'])}
+        check('it leads home, with everything you carried', got == want and 'still have what you carried' in said, str(got))
+        check('whoever had beaten the Miller finds the way on open, and later hours', await pg.evaluate('(()=>{const s=window.game.G.save; return [s.unlocked.quarry, s.unlocked.lowmere, s.hours.orchard, s.hours.mill, s.hours.quarry]})()') == [True, False, 1, 1, 0])
+        errs[:] = [e for e in errs if 'could not be laid out again' not in e]
+        report(errs); await b.close()
         # a save with rubbish in it
         b, pg, errs = await fresh(p, put(DAMAGED))
-        got = await pg.evaluate('(()=>{const s=window.game.G.save; return {xp:s.xp, skills:s.skills, slots:s.slots, gear:s.gear.map(g=>g.id), mats:s.mats, silver:s.silver, raids:s.raids, roof:s.roof, taverns:s.layout.filter(i=>i.t==="tavern").length, notes:s.notes, smith:s.up.smith, way:s.unlocked.orchard, hearts:s.hearts}})()')
-        check('a damaged save is mended', got == {'xp': 0, 'skills': {}, 'slots': [None, None], 'gear': ['odd3'], 'mats': {'t': 0, 's': 0, 'b': 0}, 'silver': 0, 'raids': 0, 'roof': 'rust', 'taverns': 1, 'notes': [], 'smith': 0, 'way': True, 'hearts': 1}, str(got))
+        got = await pg.evaluate('(()=>{const s=window.game.G.save; return {xp:s.xp, skills:s.skills, slots:s.slots, gear:s.gear.map(g=>g.id), mats:Object.values(s.mats).some(n=>n!==0), silver:s.silver, raids:s.raids, roof:s.roof, taverns:s.layout.filter(i=>i.t==="tavern").length, notes:s.notes, smith:s.up.smith, way:s.unlocked.orchard, hearts:s.hearts}})()')
+        check('a damaged save is mended', got == {'xp': 0, 'skills': {}, 'slots': [None, None], 'gear': ['odd3'], 'mats': False, 'silver': 0, 'raids': 0, 'roof': 'rust', 'taverns': 1, 'notes': [], 'smith': 0, 'way': True, 'hearts': 1}, str(got))
         await pg.tap('#enter'); await pg.evaluate('window.game.step(0.3)'); check('a raid that is no raid leads home', await pg.evaluate('[window.game.mode(), window.game.G.save.raid]') == ['village', None]); await pg.tap('#cardok')
         errs[:] = [e for e in errs if 'could not be laid out again' not in e]
         await pg.evaluate('window.game.step(0.3); window.game.go("orchard"); window.game.step(1); window.game.village(); window.game.step(0.3)')

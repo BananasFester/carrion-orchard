@@ -23,7 +23,7 @@ python music.py   --ffmpeg FFMPEG --fluidsynth FLUIDSYNTH --soundfont GeneralUse
 python effects.py --ffmpeg FFMPEG --fluidsynth FLUIDSYNTH --soundfont GeneralUser-GS.sf2 --work work --foley kenney-rpg kenney-impact recordings
 ```
 
-Together they take a minute or two and write into `audio/`. The same source always gives the same files, so git only shows what you changed. The music needs about 8 GB of free memory. `--only` builds some of it:
+Together they take a few minutes and write into `audio/`. The same source always gives the same files, so git only shows what you changed. The music needs about 8 GB of free memory. `--only` builds some of it:
 
 - `music.py --only rows` writes that one piece.
 - `effects.py --only swing hit` measures those effects but leaves `sfx.json` alone. Build without `--only` to update it.

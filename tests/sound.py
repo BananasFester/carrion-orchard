@@ -1,5 +1,5 @@
 """Music and sound effects, checked by measuring. Nobody listens here: do that on a phone."""
-import asyncio, json, time
+import asyncio, json, sys, time
 from harness import *
 
 # listens to what leaves the game, left and right
@@ -41,7 +41,7 @@ async def effects(p):
     check('each one plays when asked', all(heard.get(n) for n in pack[0]), str([n for n in pack[0] if not heard.get(n)]))
     check('and is let go again', await until(lambda s: s['voices'] == 0), f"{(await state())['voices']} still going")
     # a file that is cut short or empty shows in its length
-    long = await ev('''Promise.all([...['hearth','candle','rows','nave','wheel','lots'].map(n=>'music/'+n),...['wind','hollow','water','hearth','fire','fight','dread'].map(n=>'loops/'+n)].map(n=>new Promise(ok=>{const a=new Audio('./audio/'+n+'.mp3'); a.onloadedmetadata=()=>ok([n,Math.round(a.duration*10)/10]); a.onerror=()=>ok([n,0])})))''')
+    long = await ev('''Promise.all([...['hearth','candle','rows','nave','wheel','stones','hands','given','below','lots','kept'].map(n=>'music/'+n),...['wind','hollow','water','hearth','fire','fight','dread'].map(n=>'loops/'+n)].map(n=>new Promise(ok=>{const a=new Audio('./audio/'+n+'.mp3'); a.onloadedmetadata=()=>ok([n,Math.round(a.duration*10)/10]); a.onerror=()=>ok([n,0])})))''')
     turns = {'wind': 24, 'hollow': 20, 'water': 16, 'hearth': 20, 'fire': 6, 'fight': 16, 'dread': 16}
     check('every piece and loop has its full length', all((70 < d < 200) if n.startswith('music') else (turns[n[6:]] + 0.1 < d < turns[n[6:]] + 1.5) for n, d in long), str(long))
     # a call or an alarm: the phone takes the sound away, and the game goes on without it
@@ -83,13 +83,9 @@ async def music(p):
     await pg.fill('#vol-music', '60'); check('and comes back', await until(lambda s: not s['paused']) and await moving())
     check('the volume is kept', json.loads(await ev('localStorage.getItem("co-sound")'))['music'] == 0.6)
     was = (await state())['now']; await pg.tap('#nextpiece'); check('Next plays another', await until(lambda s: s['now'] != was and not s['paused'] and s['time'] > 0.2), f"{was} -> {(await state())['now']}")
-    check('and names it', await ev('document.getElementById("nowplaying").textContent') in ('One Candle', 'The Rotting Rows', 'Two Beds', 'The Count', 'The Stopped Wheel'), await ev('document.getElementById("nowplaying").textContent'))
+    check('and names it', await ev('document.getElementById("nowplaying").textContent') in ('One Candle', 'The Rotting Rows', 'Two Beds'), await ev('document.getElementById("nowplaying").textContent'))
     await pg.tap('#pclose')
-    # each place has its own
-    for area, piece, air in [('orchard', 'rows', 'wind'), ('chapel', 'nave', 'hollow'), ('mill', 'wheel', 'water')]:
-        await ev(f'window.game.go("{area}")')
-        ok = await until(lambda s: s['now'] == piece and s['air'] == air and not s['paused'] and s['time'] > 0.2); s = await state()
-        check(f'{area} has its own music and air', ok, f"{s['now']}, {s['air']}")
+    await ev('window.game.go("mill")'); check('the mill has its own', await until(lambda s: s['now'] == 'wheel' and s['air'] == 'water' and not s['paused'] and s['time'] > 0.2), str((await state())['now']))
     # a piece ends, then a rest, then another
     await ev('window.game.sound.skip()'); check('a piece ends in quiet', await until(lambda s: s['resting']))
     await ev('window.game.sound.endRest()'); check('and after a rest another begins', await until(lambda s: s['now'] and not s['paused'] and s['time'] > 0.2), str((await state())['now']))
@@ -106,8 +102,28 @@ async def music(p):
     await ev('window.game.village()'); check('home again', await until(lambda s: s['now'] in ('hearth', 'candle') and s['air'] == 'hearth', 8), str((await state())['now']))
     report(errs); await b.close()
 
+async def places(p):
+    b, pg, errs, ev, state, until, mix = await start(p)
+    await until(lambda s: s['ready'])
+    # each place has its own, above the ground and under it
+    for area, floor, pieces, air in [('orchard', '', ('rows',), 'wind'), ('orchard', 'crypt/1', ('below', 'nave'), 'hollow'), ('chapel', '', ('nave',), 'hollow'), ('mill', 'race/1', ('below', 'wheel'), 'water'), ('quarry', '', ('stones',), 'wind'),
+                                     ('quarry', 'gallery/1', ('stones', 'below'), 'hollow'), ('lowmere', '', ('hands',), 'wind'), ('barrows', '', ('given',), 'wind'), ('barrows', 'long/1', ('given', 'below'), 'hollow')]:
+        await ev(f'window.game.go("{area}")')
+        if floor: await ev(f'window.game.down("{floor}")')
+        ok = await until(lambda s: s['now'] in pieces and s['air'] == air and not s['paused'] and s['time'] > 0.2); s = await state()
+        check(f'{floor or area} has its own music and air', ok, f"{s['now']}, {s['air']}")
+    # whoever has the lowest room to themselves
+    find = 'const g=window.game,e=g.R.enemies.find(e=>e.guard);'
+    await ev('window.game.go("orchard"); window.game.down("cellar/1"); (()=>{%s g.warp(e.x,e.z+4); g.R.hp=g.R.st.maxHp=1e5; g.step(0.8)})()' % find)
+    check('a guard brings music too', await until(lambda s: s['boss'] and s['now'] == 'kept' and s['time'] > 0.2), str((await state())['now']))
+    await ev('window.game.title()'); await pg.tap('#enter'); check('which is there again when you go back to a fight', await until(lambda s: s['boss'] and s['now'] == 'kept' and not s['paused']), str((await state())['now']))
+    await ev('(()=>{%s e.hp=0.1; e.shield=0; e.ward=false; e.x=g.hero.x; e.z=g.hero.z-1.5; g.lunge(0,-1); g.step(0.5)})()' % find)
+    check('and it stops when they do', await until(lambda s: not s['boss'] and s['resting'], 6), str((await state())['now']))
+    report(errs); await b.close()
+
 async def main():
+    parts = {'effects': effects, 'music': music, 'places': places}
     async with async_playwright() as p:
-        await asyncio.gather(effects(p), music(p))
+        await asyncio.gather(*[parts[n](p) for n in (sys.argv[1:] or parts)])
 asyncio.run(main())
 finish()

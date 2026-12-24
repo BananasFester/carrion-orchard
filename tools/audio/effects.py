@@ -48,6 +48,7 @@ SOUNDS = {
     'lunge': [[L('cloth_4', 0, speed=0.9, cut=(0.0, 0.2), hp=220), L('draw_knife_2', -6, cut=(0.06, 0.3), hp=700), L('knife_slice', -2, 0.05, v, hp=450, **slice1)] for v in (0.6, 0.68)],
     'hurt': [[L(f'impact_punch_heavy_00{i}', 0, speed=1.45), L(f'impact_soft_heavy_00{i}', -4, speed=1.7), L('chop', -6, 0.01, 0.62), L('cloth_2', -13, 0.03, hp=400)] for i in (0, 2, 4)],
     'step': [[L(f'footstep_grass_00{i}', 0, hp=260), L(f'footstep_snow_00{i}', -9, hp=500)] for i in range(5)],
+    'snow': [[L(f'footstep_snow_00{i}', 0, speed=0.92, hp=240), L(f'footstep_snow_00{(i + 2) % 5}', -7, 0.03, 0.7, hp=200), L(f'footstep_grass_00{i}', -14, speed=0.7, hp=180)] for i in range(5)],
     'stone': [[L(f'footstep_concrete_00{i}', 0, hp=260), L(f'footstep_{i}', -6, hp=300)] for i in range(5)],
     'drink': [[L('impact_glass_light_002', -7, speed=0.85), L('stream_muir', 0, 0.1, 1.7, cut=(1.2, 0.95), hp=260, into=0.03, out=0.2), L('cloth_2', -14, 0.55, hp=400)]],
     # ---- hands ----
@@ -191,6 +192,9 @@ def cues():
     s = cue('toll', 60); s.note('bell', 0, 4, lib.pitch('A2'), 104); s.note('bell', 0, 4, lib.pitch('A#2'), 74); held(s, 'low', 'A1', 0, 3, 80); add(s, wet=0.45, rt=3.4)
     s = cue('pray', 66); held(s, 'men', 'D3 A3', 0, 3.4, 92); held(s, 'hum', 'Eb4', 0.4, 1.5, 70, -1); s.note('bell', 0, 3, lib.pitch('A3'), 70); held(s, 'low', 'D2', 0, 3.4, 70); add(s, wet=0.45, rt=3.4)
     s = cue('key', 80); held(s, 'ghost', 'D3 Ab3', 0, 1, 92); s.line('strung', 0, 'r:1 A3:.5 Eb4:.5 D4:2', 88); s.note('bell', 1, 3, lib.pitch('Ab3'), 70); s.note('thud', 1, 3, lib.pitch('D2'), 92); add(s)
+    s = cue('horn', 60)   # one long note from the wall, for whoever is still down there. It used to mean: come home
+    s.stem('horn', 60, role=0, pan=-0.05, send=0.7, slow=2, sing=0.3, grit=0.1, lp=3200); s.stem('far', 69, role=-9, pan=0.25, send=1.0, slow=2, sing=0.4, drift=10, lp=2000)
+    held(s, 'horn', 'D3', 0, 4.2, 110, -1); held(s, 'bones', 'D3', 0.1, 3.6, 78, -1); held(s, 'far', 'A3', 2.4, 3.2, 84, -1); held(s, 'low', 'D2 Eb3', 0.4, 5, 72); s.note('bell', 4.4, 3, lib.pitch('D3'), 62); add(s, wet=0.42, rt=3.6, tail=2.2)
     s = cue('no', 120); s.line('wood', 0, 'G4:.35 D4:3.65', 92); add(s, wet=0.12, rt=0.8, tail=0.1)
     s = cue('dread', 84)   # something with a name has seen you
     held(s, 'shiver', 'D3 Eb3 A3', 0, 3.5, 92); held(s, 'bones', 'D3 Eb3', 0, 3.2, 106, -2); s.swell('shiver', 0, 1, 50, 127, 90, 40)

@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {prefs, calm} from './prefs.js';
 
 export {THREE, calm};
@@ -40,10 +39,10 @@ scene.background = new THREE.Color(DARK);
 scene.fog = new THREE.Fog(DARK, 36, 62);
 export const camera = new THREE.PerspectiveCamera(38, 1, 1, 220);
 const PITCH = THREE.MathUtils.degToRad(53);
-export const view = {base: 26, zoom: 1, at: new V3(), shake: 0, haze: 1};   // haze: below 1 the fog stands closer
+export const view = {base: 26, zoom: 1, at: new V3(), shake: 0, haze: 1, w: 390, h: 750};   // haze: below 1 the fog stands closer
 
 export function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = view.w = window.innerWidth, h = view.h = window.innerHeight;   // asking the browser again in every frame makes it lay out the page each time
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -74,6 +73,8 @@ export function inView(x, z, more = 0) {
 export const hemi = new THREE.HemisphereLight('#93a2cc', '#2a1c13', 1.65);
 export const moon = new THREE.DirectionalLight('#b8c6ff', 2.0);
 moon.position.set(-7, 13, 6);
+// how much light there is besides your own. Under the ground there is no moon, only what seeps through
+export function sky({up = '#93a2cc', down = '#2a1c13', soft = 1.65, hard = 2.0, tint = '#b8c6ff'} = {}) { hemi.color.set(up); hemi.groundColor.set(down); hemi.intensity = soft; moon.intensity = hard; moon.color.set(tint); }
 export const lamp = new THREE.PointLight('#ff9d45', 17, 13, 1.4);
 export const pool = [0, 1, 2, 3].map(() => new THREE.PointLight('#ffab57', 0, 12, 1.5));
 scene.add(hemi, moon, lamp, ...pool);
@@ -204,8 +205,27 @@ export async function loadAssets(progress) {
     tick();
   }));
   // the carver and the dead hang on the same bones, so each can use every move the others know
-  const bodies = ['hero', 'minion', 'runner', 'brute', 'caster'].map(n => CHARS[n]), all = Object.assign({}, ...bodies.map(b => b.clips));
+  const bodies = Object.keys(PEOPLE).map(n => CHARS[n]), all = Object.assign({}, ...bodies.map(b => b.clips));
   for (const b of bodies) b.clips = {...all, ...b.clips};
+  sink('d-wall', 'd-wall_low', 0.5); sink('d-wall_endcap', 'd-cap_low', 0.5);
+  split('d-wall_doorway', 'wall_doorway_door', 'd-doorframe', 'd-door'); split('d-floor_tile_big_spikes', 'spikes', 'd-spikeplate', 'd-spikes');
+}
+function split(from, part, rest, own) {   // the part that moves, and what it moves in
+  const o = PROPS[from].clone(true), p = o.getObjectByName(part);
+  p.removeFromParent(); p.position.set(0, 0, 0);
+  for (const [name, x] of [[rest, o], [own, p]]) { x.name = name; PROPS[name] = x; BOX[name] = new THREE.Box3().setFromObject(x); }
+}
+// a wall cut off at the knee, with its coping still on: for the side the camera looks over
+function sink(from, to, high) {
+  const o = PROPS[from].clone(true);
+  o.traverse(m => {
+    if (!m.isMesh) return;
+    m.geometry = m.geometry.clone();
+    const src = m.geometry.attributes.position, p = new THREE.Float32BufferAttribute(src.count * 3, 3);
+    for (let i = 0; i < src.count; i++) { const y = src.getY(i); p.setXYZ(i, src.getX(i), y < 3.3 ? y / 3.3 * high : y - 3.3 + high, src.getZ(i)); }
+    m.geometry.setAttribute('position', p);
+  });
+  o.name = to; PROPS[to] = o; BOX[to] = new THREE.Box3().setFromObject(o);
 }
 
 export function prop(name, s = 1) {
@@ -215,39 +235,87 @@ export function prop(name, s = 1) {
 }
 
 // bake many still props into a few meshes (one per material and map square)
+const RAW = {};   // the numbers of a prop, unpacked once: [{mat, n, pos, nor, uv, idx}]
+function raw(name) {
+  if (RAW[name]) return RAW[name];
+  const src = PROPS[name], list = [];
+  src.updateMatrixWorld(true);
+  src.traverse(o => {
+    if (!o.isMesh) return;
+    const g = new THREE.BufferGeometry(), n = o.geometry.attributes.position.count;
+    for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+      const a = o.geometry.attributes[key], arr = new Float32Array(n * size);
+      if (a) for (let i = 0; i < n; i++) { arr[i * size] = a.getX(i); arr[i * size + 1] = a.getY(i); if (size === 3) arr[i * size + 2] = a.getZ(i); }
+      g.setAttribute(key, new THREE.BufferAttribute(arr, size));
+    }
+    g.applyMatrix4(o.matrixWorld);
+    list.push({mat: o.material, n, pos: g.attributes.position.array, nor: g.attributes.normal.array, uv: g.attributes.uv.array, idx: o.geometry.index ? Uint32Array.from(o.geometry.index.array) : Uint32Array.from({length: n}, (_, i) => i)});
+  });
+  return RAW[name] = list;
+}
+const TINTS = new Map();   // the same sheet, in another light
+export function tinted(mat, color) {
+  const key = mat.uuid + color;
+  if (!TINTS.has(key)) { const m = mat.clone(); m.color.set(color); TINTS.set(key, m); }
+  return TINTS.get(key);
+}
 export function bakeStatic(items, cell = 14) {
-  const bins = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (const it of items) {
-    const src = PROPS[it.n];
-    e.set(it.rx || 0, it.ry || 0, it.rz || 0);
-    const s = it.s || 1;
-    m.compose(new V3(it.x, it.y || 0, it.z), q.setFromEuler(e), new V3(s, s * (it.sy || 1), s));
-    src.updateMatrixWorld(true);
-    src.traverse(o => {
-      if (!o.isMesh) return;
-      const g = o.geometry, out = new THREE.BufferGeometry();
-      for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
-        const a = g.attributes[key], arr = new Float32Array(g.attributes.position.count * size);
-        if (a) for (let i = 0; i < a.count; i++) { arr[i * size] = a.getX(i); arr[i * size + 1] = a.getY(i); if (size === 3) arr[i * size + 2] = a.getZ(i); }
-        out.setAttribute(key, new THREE.BufferAttribute(arr, size));
-      }
-      out.setIndex(g.index ? Array.from(g.index.array) : Array.from({length: g.attributes.position.count}, (_, i) => i));
-      out.applyMatrix4(o.matrixWorld);
-      out.applyMatrix4(m);
-      const key = o.material.uuid + ':' + Math.floor(it.x / cell) + ':' + Math.floor(it.z / cell);
-      let bin = bins.get(key);
-      if (!bin) bins.set(key, bin = {mat: o.material, list: []});
-      bin.list.push(out);
-    });
+  const bins = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), at = new V3(), big = new V3();
+  for (const it of items) for (const part of raw(it.n)) {
+    const mat = it.mat || (it.tint ? tinted(part.mat, it.tint) : part.mat), key = mat.uuid + ':' + Math.floor(it.x / cell) + ':' + Math.floor(it.z / cell);
+    let bin = bins.get(key);
+    if (!bin) bins.set(key, bin = {mat, list: [], n: 0, i: 0});
+    bin.list.push([part, it]); bin.n += part.n; bin.i += part.idx.length;
   }
   const group = new THREE.Group();
-  for (const {mat, list} of bins.values()) {
-    const merged = mergeGeometries(list);
-    list.forEach(g => g.dispose());
+  group.name = 'still';
+  for (const {mat, list, n, i} of bins.values()) {
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx = n > 65535 ? new Uint32Array(i) : new Uint16Array(i);
+    let v = 0, t = 0;
+    for (const [part, it] of list) {
+      const s = it.s || 1, sy = it.sy || 1, P = part.pos, N = part.nor;
+      m.compose(at.set(it.x, it.y || 0, it.z), q.setFromEuler(e.set(it.rx || 0, it.ry || 0, it.rz || 0)), big.set(s, s * sy, s));
+      const [a, b, c, , d, f, g, , h, j, k, , x, y, z] = m.elements, flat = 1 / (sy * sy);   // a normal leans the other way when something is squashed
+      for (let p = 0; p < P.length; p += 3) {
+        const px = P[p], py = P[p + 1], pz = P[p + 2], nx = N[p], ny = N[p + 1] * flat, nz = N[p + 2], o = v * 3 + p;
+        pos[o] = a * px + d * py + h * pz + x; pos[o + 1] = b * px + f * py + j * pz + y; pos[o + 2] = c * px + g * py + k * pz + z;
+        const lx = a * nx + d * ny + h * nz, ly = b * nx + f * ny + j * nz, lz = c * nx + g * ny + k * nz, l = Math.hypot(lx, ly, lz) || 1;
+        nor[o] = lx / l; nor[o + 1] = ly / l; nor[o + 2] = lz / l;
+      }
+      uv.set(part.uv, v * 2);
+      for (let p = 0; p < part.idx.length; p++) idx[t++] = part.idx[p] + v;
+      v += part.n;
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3)); merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    merged.setIndex(new THREE.BufferAttribute(idx, 1));
     merged.computeBoundingSphere();
     group.add(new THREE.Mesh(merged, mat));
   }
   return group;
+}
+// A picture drawn here keeps its memory until the browser tidies up, and an iPhone only has so much for all of them together. So it is given back at once
+export function dropTexture(t) {
+  t.dispose();
+  if (t.image instanceof HTMLCanvasElement) t.image.width = t.image.height = 0;
+}
+// A house between the camera and the carver turns faint. e: {obj, faded}
+const faded = new Map();
+export const forgetFaint = () => faded.clear();
+function fadedMat(m) {
+  let f = faded.get(m.uuid);
+  if (!f) { f = m.clone(); f.transparent = true; f.opacity = 0.28; f.depthWrite = false; faded.set(m.uuid, f); }
+  f.map = m.map;
+  return f;
+}
+export function faint(e, on) {
+  if (e.faded === on) return;
+  e.faded = on;
+  e.obj.traverse(o => {
+    if (!o.isMesh || !(o.material.isMeshLambertMaterial)) return;
+    if (on) { o.userData.full = o.material; o.material = fadedMat(o.material); }
+    else if (o.userData.full) o.material = o.userData.full;
+  });
 }
 export function disposeTree(o) {
   scene.remove(o);
@@ -330,6 +398,7 @@ export class Actor {
 export function pushOut(o, rad, list) {
   for (const c of list) {
     if (c.off) continue;
+    if (c.field) { c.field.push(o, rad); continue; }   // the walls under the ground: floors.js
     const dx = o.x - c.x, dz = o.z - c.z;
     if (c.r) {
       const min = c.r + rad;
@@ -447,15 +516,18 @@ export function clearFx() {
 const proj = new V3();
 export function toScreen(x, y, z) {
   proj.set(x, y, z).project(camera);
-  return {x: (proj.x + 1) / 2 * window.innerWidth, y: (1 - proj.y) / 2 * window.innerHeight, behind: proj.z > 1};
+  return {x: (proj.x + 1) / 2 * view.w, y: (1 - proj.y) / 2 * view.h, behind: proj.z > 1};
 }
 export function say(text, x, y, z, cls) {
-  const fx = $('fx'), p = toScreen(x, y, z);
+  const fx = $('fx'), p = toScreen(x, y, z), half = Math.min(view.w / 2, Math.max(80, text.length * (cls === 'good' ? 6.7 : 5.4) + 6));   // so all of it is on the screen
+  p.x = clamp(p.x, half, view.w - half); p.y = clamp(p.y, 140, view.h - 190);
+  for (const o of fx.querySelectorAll('.say')) if (o.textContent === text && Math.abs(parseFloat(o.style.left) - p.x) < 2 * half && Math.abs(parseFloat(o.style.top) - p.y) < 26 && performance.now() - o.born < 600) return;   // two at once: said once
   const el = document.createElement('div');
   el.className = 'say ' + (cls || '');
   el.textContent = text;
-  el.style.left = clamp(p.x, 80, window.innerWidth - 80) + 'px';
-  el.style.top = clamp(p.y, 140, window.innerHeight - 190) + 'px';
+  el.style.left = p.x + 'px';
+  el.style.top = p.y + 'px';
+  el.born = performance.now();
   while (fx.querySelectorAll('.say').length > 4) fx.querySelector('.say').remove();
   fx.appendChild(el);
   setTimeout(() => el.remove(), 1300);

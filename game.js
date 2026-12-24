@@ -1,14 +1,20 @@
 // Screens, buttons, touch, and the main loop.
-import {THREE, $, renderer, scene, camera, loadAssets, resize, sharpen, updateFx, clearFx, say, aim, setRoof, toScreen, hemi, moon, clamp} from './core.js';
-import {G, persist, write, loadSave, newerSave, resetSave, ROOFS, wornGear, spareGear, sellGear, setWorn, canPay, FOLK, FORGE, SEW, BUILD, CATS, CLOTHES, WEAPONS, RARITY, NOTES, MAT_NAMES, MAT_COLOR, makeGear, gearLines, gearNote, addGear, stats} from './items.js';
+import {$, renderer, scene, camera, view, loadAssets, resize, sharpen, updateFx, clearFx, say, aim, setRoof, toScreen, clamp} from './core.js';
+import {G, persist, write, loadSave, newerSave, resetSave, wornGear, FOLK, BURDENS, RARITY, NOTES, MAT_COLOR, WINTERS, makeGear, gearLines, gearNote, titleOf, stats} from './items.js';
+import {beds, saved, says, costWords} from './build.js';
 import {SKILLS, levelOf, progress, points, rank} from './skills.js';
 import {sfx, ear, soundscape, holdBreath, soundState, skipToEnd, endRest, nextPiece} from './audio.js';
 import {prefs} from './prefs.js';
-import {hero, dress} from './hero.js';
-import {AREAS, AREA_ORDER} from './areas.js';
+import {hero} from './hero.js';
+import {AREAS} from './areas.js';
+import {DUNGEONS} from './floors.js';
+import {HOURS, MARKS, NAMES_AT} from './kinds.js';
 import {icon} from './icons.js';
-import {el, word, costLine, chips, button, row, spend, heard, openPanel, redraw, closePanel, panelOpen, closeButton, queueCard, nextCard, dropCards, noteCard} from './ui.js';
-import {openSatchel, freshGear, PLACES} from './satchel.js';
+import {el, word, amount, chips, heard, closePanel, panelOpen, queueCard, nextCard, dropCards, noteCard} from './ui.js';
+import {openSatchel, freshGear} from './satchel.js';
+import {gate, openGate} from './gate.js';
+import {openFolk, openWork} from './folk.js';
+import {yard, openYard, renderTray, tickTray} from './tray.js';
 import {menu, openMenu} from './menu.js';
 import {bringHome} from './kept.js';
 import {drawMirror} from './mirror.js';
@@ -16,13 +22,13 @@ import * as Arts from './abilities.js';
 import * as V from './village.js';
 import * as Raid from './raid.js';
 import {awake} from './dead.js';
-import {omenOf, growth, STAGES} from './night.js';
+import {STAGES} from './night.js';
 const R = Raid.R;
 
 let mode = 'loading';
 const stick = {x: 0, y: 0};
 const ZERO = {x: 0, y: 0};
-let cat = 'Homes', hudKey = '', actKey = '', mapClock = 0, hintUntil = 0, saveClock = 0;
+let hudKey = '', actKey = '', mapClock = 0, hintUntil = 0, saveClock = 0;
 
 /* ---------- screens ---------- */
 function syncUI() {
@@ -97,92 +103,38 @@ function findCard(g) {
     const cur = R.worn[g.type], hand = g.type === 'weapon';
     box.append(el('div', {class: 'find', style: '--c:' + RARITY[g.rarity].color},
       icon(g.base, 'big'),
-      el('h2', {textContent: g.name}),
+      el('h2', {textContent: titleOf(g)}),
       el('p', {class: 'quote', textContent: gearNote(g)}),
       ...gearLines(g).map(t => el('p', {textContent: t})),
-      el('p', {class: 'was', textContent: cur ? 'Now: ' + cur.name + ' (' + gearLines(cur).join(', ') + ')' : hand ? 'Now: Carving Knives' : 'You wear nothing there.'}),
+      el('p', {class: 'was', textContent: cur ? 'Now: ' + titleOf(cur) + ' (' + gearLines(cur).join(', ') + ')' : hand ? 'Now: Carving Knives' : 'You wear nothing there.'}),
       el('div', {class: 'two'},
         el('button', {textContent: 'Keep in satchel', id: 'keepit', on: () => { sfx('grab'); nextCard(); }}),
         el('button', {class: 'go', textContent: hand ? 'Carry it now' : 'Wear it now', id: 'useit', on: () => { delete g.fresh; Raid.wear(g.type, g); sfx(hand ? 'blade' : g.type === 'charm' ? 'pluck' : 'equip'); nextCard(); }}))));
   });
 }
 
-/* ---------- villagers ---------- */
-function openFolk(id) {
-  const f = FOLK[id];
-  const say_ = f.lines[(G.save.talked[id] || 0) % f.lines.length];
-  G.save.talked[id] = (G.save.talked[id] || 0) + 1;
-  openPanel(p => {
-    p.title.textContent = f.name;
-    p.quote.textContent = '"' + say_ + '"';
-    chips(p.stock);
-    if (f.up) {
-      const lv = G.save.up[id], cost = f.up.costs[lv];
-      p.body.append(row(f.up.name, 'level ' + lv + ' of 3', f.up.does, cost ? costLine(cost) : null,
-        [cost ? button('Upgrade', 'upgrade', canPay(cost), spend(cost, () => G.save.up[id]++, 'built')) : button('Done', 'upgrade', false)]));
-    }
-    if (id === 'smith') {
-      p.body.append(el('h3', {textContent: 'Forge a weapon'}));
-      for (const [base, cost] of FORGE) {
-        const w = WEAPONS[base];
-        p.body.append(row(w.name, '', w.note, costLine(cost), [button('Forge', 'forge-' + base, canPay(cost), spend(cost, () => { const g = makeGear('weapon', base, 0); setWorn('weapon', g); addGear(g); dress(wornGear()); }, 'anvil'))]));
-      }
-    }
-    if (id === 'stitcher') {
-      p.body.append(el('h3', {textContent: 'Have something sewn'}));
-      for (const [base, cost] of SEW) {
-        const c = CLOTHES[base], plain = {type: c.slot, base, rarity: 0, perks: []};
-        p.body.append(row(c.name, '', gearLines(plain).join(' · '), costLine(cost), [button('Sew', 'sew-' + base, canPay(cost), spend(cost, () => { const g = makeGear(c.slot, base, 0); if (!wornGear()[c.slot]) setWorn(c.slot, g); else g.fresh = true; addGear(g); dress(wornGear()); }, 'equip'))]));
-      }
-    }
-    if (id === 'setter') {
-      p.body.append(row('Tonic', 'you hold ' + G.save.tonics, 'Mends nearly half your health. Kept until you drink it.', costLine({c: 25}), [button('Buy', 'buy-tonic', canPay({c: 25}), spend({c: 25}, () => G.save.tonics++))]));
-    }
-    if (id === 'widow') {
-      const done = G.save.burned >= 10;
-      p.body.append(el('h3', {textContent: 'The held souls'}));
-      p.body.append(row('Burn one free', G.save.burned + ' freed', 'The stone goes dark. You keep 4 more health, always.', done ? null : costLine({h: 1}),
-        [button('Burn', 'burn', !done && canPay({h: 1}), spend({h: 1}, () => G.save.burned++, 'pray'))]));
-    }
-    if (id === 'tally') {
-      p.body.append(row('Sell a heartstone', '', 'He does not say where it goes. 45 silver.', costLine({h: 1}), [button('Sell', 'sell-heart', canPay({h: 1}), spend({h: 1}, () => G.save.silver += 45))]));
-      for (const [k, price] of [['t', 18], ['s', 22], ['b', 24]]) p.body.append(row('10 ' + MAT_NAMES[k], '', null, costLine({c: price}), [button('Buy', 'buy-' + k, canPay({c: price}), spend({c: price}, () => G.save.mats[k] += 10))]));
-      const spare = spareGear().sort((a, b) => a.rarity - b.rarity), plain = spare.filter(g => g.rarity === 0);
-      const sell = list => () => { for (const g of list) sellGear(g); persist(); sfx('coin'); redraw(); };
-      p.body.append(el('h3', {textContent: 'He will buy'}));
-      if (!spare.length) p.body.append(el('p', {class: 'empty', textContent: 'Nothing spare. He does not ask for what you are wearing.'}));
-      if (plain.length > 1) p.body.append(row('Everything plain', plain.length + ' pieces', null, null, [button('Sell ' + plain.length * RARITY[0].silver, 'sell-plain', true, sell(plain))]));
-      for (const g of spare) p.body.append(row(el('span', {class: 'named', style: 'color:' + RARITY[g.rarity].color}, icon(g.base), g.name), '', gearLines(g).join(' · '), null, [button('Sell ' + RARITY[g.rarity].silver, 'sell-' + g.id, true, sell([g]))]));
-    }
-    p.foot.append(closeButton('Leave'));
-  });
-}
-const openStash = () => openSatchel('home');
-const LOCK = {chapel: 'Locked. The key lies in the old crypt of the Near Orchard.', mill: "Locked. You need the Tallyman's page, kept in Hollow Chapel."};
-function openGate() {
-  if (panelOpen()) return;
-  sfx('tap');
-  const render = p => {
-    p.title.textContent = 'The main gate';
-    p.quote.textContent = 'Where will you go? Whatever you carry is only yours once you are home.';
-    for (const id of AREA_ORDER) {
-      const a = AREAS[id], open = G.save.unlocked[id], omen = omenOf(id), grown = growth(stats(wornGear()), a.tier);
-      p.body.append(el('div', {class: 'place' + (open ? '' : ' locked')},
-        el('h2', {}, a.name, el('span', {textContent: '✚'.repeat(a.tier + (open && grown >= 0.8 ? 2 : 1)), title: 'danger'})),
-        el('p', {textContent: open ? a.blurb : LOCK[id]}),
-        open ? el('p', {textContent: 'Holds ' + a.yields}) : null,
-        open && G.save.raids ? el('p', {class: 'omen', id: 'omen-' + id}, el('b', {textContent: omen.name + '. '}), omen.text) : null,
-        open && grown >= 0.3 ? el('p', {class: 'grown', textContent: grown >= 0.8 ? 'It has fed well since you first carved here. So have they.' : 'It has grown since you first carved here.'}) : null,
-        el('div', {class: 'meta'}, el('span', {textContent: open ? G.save.found[id].length + ' of ' + PLACES[id] + ' places found' : ''}),
-          open ? el('button', {textContent: 'Set out', id: 'go-' + id, on: () => { closePanel(); sfx('gate'); startRaid(id); }}) : null)));
-    }
-    p.foot.append(closeButton('Stay'));
-  };
-  render.isGate = true;
-  openPanel(render);
+/* ---------- somebody alive ---------- */
+// They are down there behind a door. Whether they come home is up to you, and it is kept at once
+function freedCard(a) {
+  const id = a.who, f = FOLK[id], leave = f.leave;
+  queueCard(box => box.append(el('div', {class: 'find', style: '--c:var(--amber)'},
+    el('h2', {textContent: f.name}),
+    el('p', {class: 'plea', textContent: '\u201c' + f.plea + '\u201d'}),
+    el('button', {class: 'go', id: 'bring', textContent: 'Walk home with me', on: () => {
+      Raid.use(a); G.save.freed[id] = 1; R.rescued.push(id); Raid.restat(); persist(); sfx('find3'); nextCard();
+      banner(f.short + ' is on the way home', beds() > saved().length - 1 ? 'There is a bed made up.' : 'There is no bed yet. Build another home.');
+    }}),
+    leave ? el('button', {id: 'leave', textContent: leave.label, on: () => {
+      Raid.use(a); G.save.freed[id] = 2; persist(); sfx('gate', {rate: 0.7}); nextCard();
+      Raid.loot({h: leave.h}, a.x, a.z); banner('You shut the door', leave.says);
+    }}) : null,
+    el('button', {class: 'quiet', id: 'notnow', textContent: 'Not yet', on: () => { sfx('tap'); nextCard(); }}))));
 }
 
 /* ---------- going and coming ---------- */
+const openStash = () => openSatchel('home');
+gate.out = id => startRaid(id);
+yard.done = () => syncUI();
 function toVillage(spawn) {
   Raid.stopRaid();
   G.save.raid = null;
@@ -192,10 +144,16 @@ function toVillage(spawn) {
   soundscape('village');
   mode = 'village';
   syncUI();
-  aim(clamp(hero.x, -9.5, 9.5), hero.z - 1.4, 1, 1, true);
+  aim(clamp(hero.x, V.WALL.x0 + 5.5, V.WALL.x1 - 5.5), hero.z - 1.4, 1, 1, true);
 }
 const TELL = {   // said once, the first time it matters
   down: 'It is not finished. Cut it again, or lunge through it, before it gets up.',
+  find: 'The village cannot make this for itself. What is it for? Look under Build, in the village.',
+  shield: 'It holds a shield toward you. Get behind it, or lunge through.',
+  mender: 'It stitches the others back together. Put that one down first.',
+  given: 'That one has a name. It was given in a deep winter, and it is stronger for it. Put it to rest and the name comes home with you.',
+  vote: 'While they stand by her, she is hard to hurt. Put them down first.',
+  way: 'There is more under the ground than on it. What you find down there is only yours once you are home.',
 };
 function startRaid(id, force) {
   V.leaveVillage();
@@ -204,6 +162,7 @@ function startRaid(id, force) {
   mode = 'raid';
   syncUI();
   banner(AREAS[id].name, G.save.raids ? R.night.omen.name + '. ' + R.night.omen.text : 'Take what you can. The lantern behind you is the way home.');
+  if (G.save.raids > 0 && R.night.hour) hint(HOURS[R.night.hour].name + '. ' + HOURS[R.night.hour].says, 6);
   if (G.save.raids === 0) hint('Push gently to creep. The sleeping dead will not hear you, and a first cut on one hits twice as hard.', 9);
 }
 // the raid that was left half way. If it cannot be laid out as it was, you are brought home with what you carried
@@ -229,6 +188,8 @@ function goBack() {
   syncUI();
   banner(AREAS[k.id].name, 'Just as you left it.');
 }
+// everything goes dark for a moment on the stairs
+function dip() { const d = $('dip'); d.classList.remove('on'); void d.offsetWidth; d.classList.add('on'); }
 let known = false;
 function title() {
   Raid.stopRaid();
@@ -261,98 +222,31 @@ function showResult(r) {
   $('rSub').textContent = r.home ? 'From ' + PLACE(r.id) + '.' : (r.gaveUp ? 'You ran, and dropped what you carried.' : 'The dead keep what you carried.') + ' What you learned stays with you.';
   const ul = $('rList');
   ul.textContent = '';
-  const got = ['t', 's', 'b', 'c', 'h'].filter(k => r[k]).map(k => r[k] + ' ' + word(k, r[k]));
+  const got = ['t', 's', 'b', 'c', 'h'].filter(k => r[k]).map(k => amount(k, r[k])).concat(Object.entries(r.finds).map(([k, n]) => amount(k, n)));
   ul.append(el('li', {textContent: got.length ? (r.home ? 'Brought back ' : 'Lost ') + got.join(', ') : r.home ? 'Your satchel is empty.' : 'Your satchel was empty.'}));
-  for (const g of r.gear) ul.append(el('li', {style: 'color:' + RARITY[g.rarity].color, textContent: (r.home ? '' : 'Lost: ') + g.name}));
-  if (r.places.length) ul.append(el('li', {textContent: 'New places: ' + r.places.join(', ')}));
+  for (const k of r.big) ul.append(el('li', {style: 'color:' + MAT_COLOR[k], textContent: (r.home ? '' : 'Lost: ') + BURDENS[k].name + (r.home ? '. Something in the village waits for it.' : '. It is back where it lay.')}));
+  if (r.fetched) ul.append(el('li', {textContent: 'Somebody went out for you, and found ' + costWords(r.fetched) + '.'}));
+  for (const g of r.gear) ul.append(el('li', {style: 'color:' + RARITY[g.rarity].color, textContent: (r.home ? '' : 'Lost: ') + titleOf(g)}));
+  if (r.laid.length) ul.append(el('li', {style: 'color:#d9b3ff', textContent: r.laid.length + (r.laid.length === 1 ? ' name' : ' names') + ' given back. That makes ' + G.save.names.length + ' of ' + WINTERS + '.'}));
+  for (const [n, gives] of NAMES_AT) if (G.save.names.length >= n && G.save.names.length - r.laid.length < n) ul.append(el('li', {style: 'color:#d9b3ff', textContent: 'They remember you: ' + says(gives).join(', ').toLowerCase() + ', always.'}));
+  for (const id of r.cleared) ul.append(el('li', {style: 'color:var(--amber)', textContent: 'Cleared: ' + DUNGEONS[id].name}));
+  for (const id of r.rescued) ul.append(el('li', {style: 'color:var(--amber)', textContent: FOLK[id].short + ' came home alive.'}));
+  if (r.opened) ul.append(el('li', {style: 'color:var(--amber)', textContent: 'You can now go to ' + PLACE(r.id) + ' later in the night: ' + HOURS[r.opened].name.toLowerCase() + '.'}));
+  if (r.places.length) ul.append(el('li', {textContent: 'New places: ' + [...new Set(r.places)].join(', ')}));
   ul.append(el('li', {textContent: r.found + ' of ' + r.total + ' places found here'}));
   if (r.notes.length) ul.append(el('li', {textContent: r.notes.length + (r.notes.length === 1 ? ' new page' : ' new pages') + ' for your journal'}));
   ul.append(el('li', {textContent: r.carved + ' of the dead put down'}));
   if (r.sold) ul.append(el('li', {textContent: 'Your chest was full. The Tallyman took the poorest of it for ' + r.sold + ' silver.'}));
   ul.append(el('li', {class: 'learned'}, 'Learned ' + r.xp + ' · level ' + r.level, el('div', {class: 'bar thin'}, el('i', {style: 'width:' + progress(G.save.xp) * 100 + '%'}))));
+  if (r.back) {
+    const b = r.back, news = [];
+    if (b.done.length) news.push('Finished: ' + b.done.join(', ') + '.');
+    if (Object.keys(b.brought).length) news.push('They brought in ' + costWords(b.brought) + '.');
+    if (b.came) news.push('Somebody new has moved in.');
+    if (b.waiting.length) news.push(b.waiting.map(id => FOLK[id].short).join(' and ') + (b.waiting.length > 1 ? ' still need a bed.' : ' still needs a bed.'));
+    if (news.length) ul.append(el('li', {class: 'news'}, el('b', {textContent: 'At home '}), news.join(' ')));
+  }
   if (points()) ul.append(el('li', {style: 'color:var(--amber)', textContent: points() + (points() === 1 ? ' skill point' : ' skill points') + ' to spend. Open your satchel.'}));
-}
-
-/* ---------- building ---------- */
-const THUMB = {};
-function makeThumbs() {
-  if (THUMB.done) return;
-  THUMB.done = true;
-  const stage = new THREE.Scene();
-  stage.background = new THREE.Color('#2a2220');
-  const h = hemi.clone(), m = moon.clone();
-  h.intensity = 2.4; m.intensity = 2.6; m.color.set('#ffe6c8');
-  stage.add(h, m);
-  const cam = new THREE.PerspectiveCamera(30, 1.2, 0.1, 100);
-  const ratio = renderer.getPixelRatio();
-  renderer.setPixelRatio(1);
-  renderer.setSize(152, 128, false);
-  for (const d of BUILD) {
-    if (d.fixed) continue;
-    const o = V.makeObject(d.id);
-    o.rotation.y = d.cat === 'Fences' ? (d.fp[1] > d.fp[0] ? 1.0 : -0.55) : -0.5;
-    stage.add(o);
-    o.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    o.traverse(c => { if (c.isMesh && c.material.isMeshLambertMaterial) box.expandByObject(c); });
-    const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
-    const dist = r / Math.sin(THREE.MathUtils.degToRad(15)) * 0.74;
-    cam.position.set(c.x, c.y + dist * 0.55, c.z + dist * 0.83);
-    cam.lookAt(c);
-    renderer.render(stage, cam);
-    THUMB[d.id] = renderer.domElement.toDataURL('image/jpeg', 0.8);
-    stage.remove(o);
-  }
-  renderer.setPixelRatio(ratio);
-  resize();
-}
-function renderTray() {
-  if (!V.build.on) return;
-  const tray = $('tray'), head = $('buildhead');
-  const keep = tray.querySelector('.items');
-  const scrolled = keep && keep.dataset.cat === cat ? keep.scrollLeft : 0;
-  tray.textContent = '';
-  const g = V.build.ghost, sel = V.selected();
-  if (g) {
-    head.textContent = 'Drag the ground to move it';
-    tray.append(el('p', {class: 'bonus', id: 'tip', textContent: ''}));
-    tray.append(el('div', {class: 'trayfoot'},
-      button('Cancel', 'bcancel', true, () => { V.cancelGhost(); renderTray(); }),
-      button('Turn', 'bturn', true, () => { V.rotateGhost(); sfx('tap'); renderTray(); }),
-      el('button', {class: 'go', textContent: 'Place', id: 'bplace', style: 'font-size:18px;padding:9px', on: () => { if (V.confirmGhost()) renderTray(); }})));
-    tickTray();
-  } else if (sel) {
-    head.textContent = sel.def.name;
-    tray.append(el('p', {class: 'bonus', textContent: sel.def.bonus ? 'Bonus: ' + sel.def.bonus : sel.def.fixed ? 'This stays in the village, but you can put it where you like.' : ''}));
-    tray.append(el('div', {class: 'trayfoot'},
-      button('Move or turn', 'bmove', true, () => { V.moveSelected(); renderTray(); }),
-      sel.def.fixed ? null : button('Remove, refunded', 'bremove', true, () => { V.removeSelected(); renderTray(); }),
-      button('Back', 'bback', true, () => { V.cancelGhost(); renderTray(); })));
-  } else {
-    head.textContent = 'Drag to look around. Tap anything to move it.';
-    const tabs = el('div', {class: 'tabs'}, ...CATS.map(c => el('button', {textContent: c, id: 'tab-' + c, ariaPressed: String(c === cat), on: () => { cat = c; sfx('tap'); renderTray(); }})));
-    const items = el('div', {class: 'items'}, ...BUILD.filter(d => d.cat === cat).map(d => el('button', {class: 'item' + (canPay(d.cost) ? '' : ' no'), id: 'build-' + d.id, on: () => {
-      if (!canPay(d.cost)) { sfx('no'); $('bonus').textContent = 'You need more for the ' + d.name.toLowerCase() + '. Raid for it, or buy from the Tallyman.'; return; }
-      sfx('grab'); V.beginNew(d.id); renderTray();
-    }}, el('img', {src: THUMB[d.id], alt: ''}), el('span', {textContent: d.name}), costLine(d.cost))));
-    items.dataset.cat = cat;
-    const bonuses = BUILD.filter(d => d.cat === cat && d.bonus).map(d => d.name + ': ' + d.bonus.toLowerCase());
-    tray.append(tabs, el('p', {class: 'bonus', id: 'bonus', textContent: bonuses[0] || ''}), items,
-      el('div', {class: 'trayfoot'},
-        button('Roof color', 'broof', true, () => {
-          G.save.roof = ROOFS[(ROOFS.indexOf(G.save.roof) + 1) % ROOFS.length];
-          setRoof(G.save.roof); V.refreshRoofs(); persist();
-        }),
-        button('Done', 'bdone', true, () => { V.stopBuild(); syncUI(); })));
-    items.scrollLeft = scrolled;
-  }
-}
-function tickTray() {
-  const g = V.build.ghost, tip = $('tip'), place = $('bplace');
-  if (!g || !tip || !place) return;
-  const text = !V.build.ok ? 'It will not fit there.' : g.def.bonus ? 'Bonus: ' + g.def.bonus : g.isNew ? g.def.name + ' costs ' + Object.entries(g.def.cost).map(([k, v]) => v + ' ' + word(k, v)).join(', ') : g.def.name;
-  if (tip.textContent !== text) tip.textContent = text;
-  place.disabled = !V.build.ok;
 }
 
 /* ---------- the action button ---------- */
@@ -374,6 +268,7 @@ function doAction() {
   const n = V.nearby();
   if (!n) return;
   if (n.kind === 'folk') { V.greet(n.f); sfx('tap'); openFolk(n.id); }
+  else if (n.kind === 'work') { sfx('tap'); openWork(n.it); }
   else if (n.kind === 'gate') openGate();
   else if (n.kind === 'home') openStash();
   else if (n.kind === 'well') { sfx('drink'); say('Sweet water. Nobody asks why.', hero.x, 3, hero.z); }
@@ -391,7 +286,7 @@ const arrows = [];
 function pointAt(i, x, z) {
   let a = arrows[i];
   if (!a || !a.isConnected) { a = arrows[i] = el('div', {class: 'arrow'}); $('fx').append(a); }
-  const p = toScreen(x, 1, z), W = window.innerWidth, H = window.innerHeight;
+  const p = toScreen(x, 1, z), W = view.w, H = view.h;
   const off = p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H;
   a.hidden = !off;
   if (!off) return;
@@ -413,7 +308,7 @@ function updateHud(dt) {
   }
   if (mode === 'village') {
     const key = 'v' + Object.values(G.save.mats).join() + G.save.silver + ',' + G.save.hearts;
-    if (key !== hudKey) { hudKey = key; chips($('stock')); }
+    if (key !== hudKey) { hudKey = key; chips($('stock')); $('buildhead').style.top = $('stock').getBoundingClientRect().bottom + 9 + 'px'; }
     tickTray();
     $('hurt').style.opacity = 0;
     return;
@@ -422,7 +317,7 @@ function updateHud(dt) {
   $('hpfill').style.width = (R.hp / R.st.maxHp * 100) + '%';
   $('wardfill').style.width = (R.arts.ward ? Math.min(100, R.arts.ward.left / R.st.maxHp * 100) : 0) + '%';
   const load = Raid.load(), cap = R.st.capacity;
-  const key = [load, cap, G.save.xp, R.bag.c, R.bag.h, R.bag.gear.length, Raid.tonicCount(), R.bag.keys.length].join();
+  const key = [load, cap, G.save.xp, R.bag.c, R.bag.h, R.bag.gear.length, Raid.tonicCount(), R.bag.keys.length, R.bag.big.length, Object.keys(R.bag.finds).length].join();
   if (key !== hudKey) {
     hudKey = key;
     $('level').textContent = levelOf(G.save.xp);
@@ -435,6 +330,8 @@ function updateHud(dt) {
     if (R.bag.c) box.append(el('span', {style: 'color:' + MAT_COLOR.c, textContent: R.bag.c + ' silver'}));
     if (R.bag.h) box.append(el('span', {style: 'color:' + MAT_COLOR.h, textContent: R.bag.h + ' ' + word('h', R.bag.h)}));
     if (R.bag.gear.length) box.append(el('span', {style: 'color:' + RARITY[R.bag.gear[R.bag.gear.length - 1].rarity].color, textContent: R.bag.gear.length + ' gear'}));
+    for (const [k, n] of Object.entries(R.bag.finds)) box.append(el('span', {style: 'color:' + MAT_COLOR[k], textContent: amount(k, n)}));
+    for (const k of R.bag.big) box.append(el('span', {style: 'color:' + MAT_COLOR[k], textContent: BURDENS[k].name.replace(/^The /, '')}));
     if (R.bag.keys.includes('crypt')) box.append(el('span', {textContent: 'crypt key'}));
     $('tonics').textContent = Raid.tonicCount();
     $('tonic').disabled = !Raid.tonicCount();
@@ -445,7 +342,7 @@ function updateHud(dt) {
   // a named thing that has noticed you gets its own bar
   const big = R.over ? null : R.enemies.find(e => e.name && awake(e) && e.state !== 'hidden' && Math.hypot(e.x - hero.x, e.z - hero.z) < 18);
   $('boss').hidden = !big;
-  if (big) { const s = $('boss'); if (s.firstElementChild.textContent !== big.name) s.firstElementChild.textContent = big.name; s.querySelector('i').style.width = Math.max(0, big.hp / big.maxHp * 100) + '%'; }
+  if (big) { const s = $('boss'); if (s.firstElementChild.textContent !== big.name) { s.firstElementChild.textContent = big.name; s.children[1].textContent = big.marks.map(m => MARKS[m].name).join(' · '); } s.querySelector('i').style.width = Math.max(0, big.hp / big.maxHp * 100) + '%'; }
   const b = $('lunge');
   b.style.setProperty('--fill', R.charges === R.st.charges ? 1 : (R.recharge / R.st.recharge).toFixed(3));
   $('charges').textContent = '●'.repeat(R.charges) + '○'.repeat(R.st.charges - R.charges);
@@ -536,9 +433,8 @@ for (const [id, fn] of [['lunge', () => Raid.lunge()], ['tonic', () => Raid.drin
 $('buildbtn').addEventListener('click', () => {
   if (mode !== 'village') return;
   sfx('grab');
-  makeThumbs();
   $('hint').hidden = true; waiting = null;
-  V.startBuild();
+  openYard();
   syncUI();
   renderTray();
 });
@@ -616,10 +512,10 @@ function tick(dt) {
   updateHud(dt);
 }
 function frame(now) {
+  requestAnimationFrame(frame);   // first, so that an error costs one frame and not the game
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (!manual && !document.hidden) { tick(dt); drawMirror(dt); renderer.render(scene, camera); }
-  requestAnimationFrame(frame);
 }
 
 async function boot(data) {
@@ -642,7 +538,10 @@ async function boot(data) {
   R.events.note = id => noteCard(NOTES[id].title, NOTES[id].text);
   R.events.gear = findCard;
   R.events.end = showResult;
-  R.events.once = what => { if (G.save.told[what]) return; G.save.told[what] = 1; persist(); hint(TELL[what], 8); };
+  R.events.once = what => { if (G.save.told[what] || !TELL[what]) return; G.save.told[what] = 1; persist(); hint(TELL[what], 8); };
+  R.events.dip = dip;
+  R.events.freed = freedCard;
+  R.events.named = e => banner(e.name, 'The name goes home with you.');
   R.events.level = level => { banner('Level ' + level, 'A skill point. Open your satchel to spend it.'); hudKey = ''; };
   V.enterVillage('title');
   mode = 'title';
@@ -664,6 +563,7 @@ const api = {
   mode: () => mode,
   stick(x, y) { stick.x = x; stick.y = y; },
   go(id, force) { $('panel').hidden = true; startRaid(id, force); },   // force: {omen, walker, grown, scenes: {door, lane, ...}} asks for one night in particular
+  down(key) { Raid.travel(key); },   // 'crypt/2': a floor under the place you are in. '': back up
   village(spawn) { toVillage(spawn || 'home'); },
   gate: openGate, folk: openFolk, stash: openStash, act: doAction, tray: renderTray,
   lunge: (x, z) => Raid.lunge(x, z),

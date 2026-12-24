@@ -1,6 +1,6 @@
 // Panels, cards, and the small pieces they are built from.
 import {$} from './core.js';
-import {G, MAT_NAMES, MAT_COLOR, persist, canPay, pay} from './items.js';
+import {MAT_NAMES, MAT_COLOR, FINDS, BURDENS, persist, canPay, pay, stock} from './items.js';
 import {sfx} from './audio.js';
 
 export const heard = {opened() {}, closed() {}};   // game.js listens: an open panel lets go of the stick
@@ -14,13 +14,13 @@ export function el(tag, props, ...kids) {
   for (const k of kids) if (k !== null && k !== undefined && k !== false) n.append(k);
   return n;
 }
-const stock = k => k === 'c' ? G.save.silver : k === 'h' ? G.save.hearts : G.save.mats[k];
 export const word = (k, n) => MAT_NAMES[k] + (k === 'h' && n !== 1 ? 's' : '');
-export const costLine = cost => el('span', {class: 'cost'}, ...Object.entries(cost).map(([k, v]) => el('span', {class: stock(k) >= v ? '' : 'short', style: 'color:' + MAT_COLOR[k], textContent: v + ' ' + word(k, v)})));
-export function chips(box, extra = []) {
+export const amount = (k, v) => (BURDENS[k] ? BURDENS[k].name : v + ' ' + word(k, v));   // there is only one of each heavy thing
+export const costLine = cost => el('span', {class: 'cost'}, ...Object.entries(cost).map(([k, v]) => el('span', {class: stock(k) >= v ? '' : 'short', style: 'color:' + MAT_COLOR[k], textContent: amount(k, v)})));
+export function chips(box, all) {   // what you own. all: with everything that nobody sells
   box.textContent = '';
-  for (const k of ['t', 's', 'b', 'c', 'h']) box.append(el('span', {class: 'chip'}, el('b', {style: 'color:' + MAT_COLOR[k], textContent: stock(k)}), ' ' + word(k, stock(k))));
-  for (const t of extra) box.append(el('span', {class: 'chip', textContent: t}));
+  for (const k of ['t', 's', 'b', 'c', 'h', ...(all ? Object.keys(FINDS).filter(stock) : [])]) box.append(el('span', {class: 'chip'}, el('b', {style: 'color:' + MAT_COLOR[k], textContent: stock(k)}), ' ' + word(k, stock(k))));
+  if (all) for (const k of Object.keys(BURDENS).filter(stock)) box.append(el('span', {class: 'chip', style: 'color:' + MAT_COLOR[k], textContent: BURDENS[k].name}));
 }
 export const button = (label, id, enabled, on) => el('button', {textContent: label, id, disabled: !enabled, on});
 export const row = (title, small, text, extra, buttons) => el('div', {class: 'row'},

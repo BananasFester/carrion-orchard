@@ -41,8 +41,8 @@ export const SKILLS = {
 for (const [id, s] of Object.entries(SKILLS)) { s.id = id; s.ability = !!s.power; }
 
 /* ---------- experience ---------- */
-export const TOP = 20;
-export const xpAt = level => 40 * (level - 1) + 10 * (level - 1) * (level - 2);   // experience needed to stand at a level
+export const TOP = 30;
+export const xpAt = level => 40 * (level - 1) + 10 * (level - 1) * (level - 2) + 120 * Math.max(0, level - 20) ** 2;   // experience needed to stand at a level. The last ten are the long ones
 export function levelOf(xp) { let l = 1; while (l < TOP && xp >= xpAt(l + 1)) l++; return l; }
 export function progress(xp) {   // how far into the current level, 0 to 1
   const l = levelOf(xp);

@@ -1,6 +1,8 @@
 # Carrion Orchard
 
-A dark fantasy looter for phones. The ground no longer keeps the dead. Walk your village, go out through the main gate, search the places beyond it, and get home alive with what you found.
+A dark fantasy looter for phones. The ground no longer keeps the dead. Walk your village, go out through the main gate, search the places beyond it and what lies under them, and get home alive with what you found. Then build with it.
+
+Six places to raid, eighteen crypts, caves, cellars and mines under them, and a village to build, furnish and fill with people.
 
 This is a playable browser prototype built with Three.js. There is no build step, and it is not a Godot project yet.
 
@@ -32,7 +34,7 @@ On an iPhone (iOS 26 or later) the home screen copy opens as its own app with it
 |---|---|---|
 | Walk | Drag (a gentle push creeps) | WASD or arrows |
 | Lunge | Flick, tap a second finger, or tap Lunge | Space |
-| Talk, open, search | Action button | E |
+| Talk, open, search, go down | Action button | E |
 | Drink a tonic | Tonic button | Q |
 | Use an ability | The two round buttons beside Lunge, once you have learned one | 1 and 2 |
 | Open the satchel | Satchel button | I |
@@ -41,6 +43,8 @@ On an iPhone (iOS 26 or later) the home screen copy opens as its own app with it
 Your blade swings on its own when something is in reach.
 
 The satchel holds what you wear, what you have learned and the notes you have found. What you wear shows on the carver.
+
+In the village, **Build** opens the tray. Drag the ground to look around, tap a thing to move, turn, paint, raise or take it down. **Save for it** pins one thing: the gate then says what it still needs and where that is found, and out there it is marked in green.
 
 Options has the music and effects volume, screen shake, a softer picture for slow phones, a left-handed layout, full screen where the browser allows it, and copies of your save.
 
@@ -55,22 +59,31 @@ The save lives in the browser, per address. Another phone, another browser or an
 | Path | What it is |
 |---|---|
 | `index.html` | Page, styles and screens |
-| `game.js` | Screens, panels, input, main loop |
+| `game.js` | Screens, input, main loop |
 | `core.js` | Renderer, camera, loading, characters, effects |
 | `ui.js` | Panels and cards |
 | `menu.js` | The menu: pause, save, options, how to play, copies of the save |
 | `satchel.js` | The satchel: gear, skills, journal |
 | `mirror.js` | The turning figure in the satchel |
 | `prefs.js` | Options that belong to the phone, not to the save |
-| `items.js` | Weapons, clothes, charms, villagers, buildings, notes, saving |
+| `items.js` | Weapons, clothes, charms, materials, villagers, notes, saving |
 | `skills.js` | Experience, levels and the skills |
 | `abilities.js` | What the six abilities do in a raid |
 | `audio.js` | Music, ambience and sound effects |
 | `icons.js` | Drawn icons for gear, skills and buttons |
-| `village.js` | The walkable village, build mode, the gate |
-| `areas.js` | The three raid maps |
-| `raid.js` | Building a raid, combat, looting, the raid map |
+| `village.js` | The walkable village and build mode |
+| `build.js` | Everything that can be built: cost, levels, what it gives, what it likes beside it. Who lives there, land, plans |
+| `tray.js` | The tray of build mode |
+| `folk.js` | What the villagers and the works offer when you talk to them |
+| `gate.js` | The main gate: where to go, and how late |
+| `areas.js`, `far.js` | The raid maps: the first three, and the quarry, Lowmere and the barrows |
+| `spots.js` | Small places that turn up somewhere else every night |
+| `floors.js` | What lies under the ground: draws every floor of every depth |
+| `things.js` | Things drawn in code: heaps, bits of material, the six heavy things |
+| `raid.js` | Building a raid, stairs, combat, looting, the raid map |
+| `kinds.js` | The dead as numbers and names: who there is, how strong, their marks, the later hours, the two hundred |
 | `dead.js` | Everything that walks out there: what it does, how it strikes, how it is warned of |
+| `bosses.js` | The keepers of the depths, and the ground they strike |
 | `night.js` | What kind of night it is, and how the place wakes up around you |
 | `kept.js` | A raid that is left half way: into the save, and out of it again |
 | `hero.js` | The player character |
@@ -81,7 +94,7 @@ The save lives in the browser, per address. Another phone, another browser or an
 | `manifest.webmanifest` | Tells phones the game's name and icons |
 | `tools/` | Rebuilds the model files from the KayKit packs |
 | `tools/audio/` | Rebuilds the music and effects, and lists every source |
-| `tests/` | Browser tests |
+| `tests/` | Browser tests. `tests/old/` holds saves from earlier versions, which must keep working |
 | `DESIGN.md` | Game design and story (spoilers) |
 | `CLAUDE.md` | Notes for Claude Code |
 
@@ -94,15 +107,20 @@ python tests/flows.py                      # the whole loop once
 python tests/nights.py                     # no two raids alike, every blow can be seen coming, the hunt
 python tests/touch.py                      # real touch events
 python tests/menu.py                       # pausing, saving, every option, copies of the save
+python tests/depths.py                     # every floor under every place: can it be reached, finished and left
+python tests/village.py                    # building, what comes of it, people, land, the tray
 python tests/kept.py                       # raids left at any moment are gone back to as they were
 python tests/saves.py                      # old, damaged and missing saves
 python tests/gear.py                       # finding, wearing and selling gear, and how it looks on you
 python tests/skills.py                     # levels, and what each ability does
 python tests/sound.py                      # every sound loads, plays and stays below clipping
 python tests/balance.py none orchard 0.6 5 # a bot walks whole raids: gear, area, skill, how many
+python tests/career.py 0.85 40             # a bot plays the whole game from the first night: skill, how many raids
 ```
 
-They run headless with software rendering. Each is its own process, so you can run them side by side. Screenshots land in `tests/shots/`.
+They run headless with software rendering. Each is its own process, so you can run them side by side. The longer ones have parts, such as `python tests/nights.py blows named`. What the parts are called is at the top of each file. Screenshots land in `tests/shots/`.
+
+On a busy computer a time limit can run out. Run that part again on its own before looking for the fault in the game.
 
 The sound test measures. It cannot tell whether something sounds good, so listen on a phone after changing the audio.
 

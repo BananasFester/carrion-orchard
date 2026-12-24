@@ -6,18 +6,30 @@
 //       <- duck <- calm <- music
 // and out goes through a limiter, so a crowded fight cannot distort
 const STORE = 'co-sound';
-export const PIECES = {hearth: 'Two Beds', candle: 'One Candle', rows: 'The Rotting Rows', nave: 'The Count', wheel: 'The Stopped Wheel', lots: 'Draw Your Lots'};
+export const PIECES = {hearth: 'Two Beds', candle: 'One Candle', rows: 'The Rotting Rows', nave: 'The Count', wheel: 'The Stopped Wheel', stones: 'Thirty-One Men', hands: 'Every Hand Went Up', given: 'He Said Yes', below: 'One Step More', lots: 'Draw Your Lots', kept: 'What It Was Told to Keep'};
+const FIGHT = ['lots', 'kept'];   // these go round and round until whoever brought them has fallen
 const SCENES = {
   village: {music: ['hearth', 'candle'], air: 'hearth', level: 0.8, far: ['crow', 'timber', 'raven', 'crow'], every: [16, 38]},
   orchard: {music: ['rows'], air: 'wind', level: 1, far: ['crow', 'raven', 'timber', 'crow', 'fox', 'timber', 'knocks'], every: [10, 26]},
   chapel: {music: ['nave'], air: 'hollow', level: 1, far: ['timber', 'knocks', 'timber', 'raven', 'toll'], every: [14, 32]},
   mill: {music: ['wheel'], air: 'water', level: 0.9, far: ['timber', 'raven', 'elk', 'crow', 'fox'], every: [12, 28]},
+  quarry: {music: ['stones'], air: 'wind', level: 1, far: ['raven', 'timber', 'mine', 'crow'], every: [12, 28]},
+  lowmere: {music: ['hands'], air: 'wind', level: 0.8, far: ['timber', 'knocks', 'crow', 'timber'], every: [12, 30]},
+  barrows: {music: ['given'], air: 'wind', level: 1.2, far: ['raven', 'elk', 'timber'], every: [16, 36]},
+  // under the ground
+  crypt: {music: ['below', 'nave'], air: 'hollow', level: 1, far: ['knocks', 'timber'], every: [14, 32]},
+  cave: {music: ['below'], air: 'hollow', level: 1.1, far: ['timber', 'knocks', 'timber'], every: [14, 32]},
+  drowned: {music: ['below', 'wheel'], air: 'water', level: 0.55, far: ['timber', 'knocks'], every: [14, 32]},
+  mine: {music: ['stones', 'below'], air: 'hollow', level: 1, far: ['mine', 'mine', 'timber', 'knocks'], every: [10, 26]},
+  barrow: {music: ['given', 'below'], air: 'hollow', level: 0.9, far: ['knocks', 'timber'], every: [18, 38]},
 };
+for (const [theme, like] of Object.entries({ossuary: 'crypt', cellar: 'cave', cells: 'crypt', ice: 'barrow'})) SCENES[theme] = SCENES[like];
+const FAINT = {mine: 0.3};   // what is loud close by, when it is far off
 const TURN = {wind: 24, hollow: 20, water: 16, hearth: 20, fire: 6, fight: 16, dread: 16};   // seconds before each loop repeats
 // name: [loudness, shortest gap in ms, how far the pitch may wander, seconds to hold the music down]
 const LEVEL = {
   swing: [0.3, 60, 0.07], heave: [0.42, 80, 0.06], hit: [0.5, 45, 0.08], carve: [0.75, 60, 0.07], crack: [0.45, 70, 0.1], lunge: [0.45, 80, 0.06], hurt: [0.85, 110, 0.05],
-  step: [0.12, 90, 0.08], stone: [0.13, 90, 0.08], drink: [0.5, 200, 0.03],
+  step: [0.12, 90, 0.08], stone: [0.13, 90, 0.08], snow: [0.15, 90, 0.08], drink: [0.5, 200, 0.03],
   grab: [0.25, 60, 0.08], clack: [0.28, 50, 0.1], coin: [0.3, 60, 0.06], page: [0.4, 80, 0.04], put: [0.3, 80, 0.04], equip: [0.4, 80, 0.05], blade: [0.38, 80, 0.05], off: [0.32, 80, 0.05],
   tap: [0.2, 40, 0.05], pluck: [0.26, 60, 0.04], open: [0.48, 120, 0.05], pry: [0.5, 120, 0.05], gate: [0.5, 900, 0.03], locked: [0.45, 200, 0.03], dig: [0.5, 150, 0.07], chop: [0.55, 100, 0.06],
   mine: [0.42, 100, 0.07], snap: [0.5, 100, 0.05], rubble: [0.5, 100, 0.06], place: [0.5, 100, 0.05], apart: [0.45, 100, 0.05], thud: [0.95, 120, 0.05], knock: [0.6, 300, 0.02], anvil: [0.3, 200, 0.04],
@@ -25,7 +37,7 @@ const LEVEL = {
   scream: [0.6, 900, 0.03], miller: [0.9, 900, 0.02, 3],
   creak: [0.4, 500, 0.08], scratch: [0.4, 700, 0.1], burrow: [0.55, 220, 0.09], howl: [0.55, 4000, 0.05], stir: [0.7, 900, 0, 4], hunted: [0.8, 900, 0, 5], awake: [0.9, 900, 0, 6],
   spin: [0.65, 100, 0.03], splinter: [0.6, 100, 0.04], flare: [0.6, 100, 0.03], oil: [0.65, 100, 0.03], hands: [0.75, 100, 0.03], ward: [0.55, 100, 0.03], block: [0.55, 70, 0.08], shatter: [0.5, 100, 0.05],
-  crow: [0.15, 0, 0.04], raven: [0.13, 0, 0.05], fox: [0.11, 0, 0.05], elk: [0.11, 0, 0.05], timber: [0.13, 0, 0.1], knocks: [0.2, 0, 0.03],
+  horn: [0.7, 900, 0, 5], crow: [0.15, 0, 0.04], raven: [0.13, 0, 0.05], fox: [0.11, 0, 0.05], elk: [0.11, 0, 0.05], timber: [0.13, 0, 0.1], knocks: [0.2, 0, 0.03],
   find1: [0.4, 200, 0, 1.4], find2: [0.45, 200, 0, 2.2], find3: [0.6, 200, 0, 5], level: [0.6, 500, 0, 4], learn: [0.5, 200, 0, 2.2], ready: [0.13, 100, 0], discover: [0.55, 500, 0, 5], home: [0.6, 500, 0, 7],
   death: [0.65, 500, 0, 8], down: [0.75, 500, 0, 6], built: [0.42, 200, 0, 1.6], bell: [0.45, 300, 0, 2], toll: [0.45, 300, 0, 2], pray: [0.5, 300, 0, 3], key: [0.5, 300, 0, 3], no: [0.3, 150, 0], dread: [0.7, 900, 0, 3], gem: [0.42, 300, 0, 1.6],
 };
@@ -72,7 +84,7 @@ export function audioInit() {   // safe to call from any tap: phones only allow 
       music.el.addEventListener('ended', ended);
       music.el.addEventListener('error', () => { if (music.now) { music.failed = true; music.now = null; } });
       levels();
-      start(boss ? 'lots' : fromPool());   // the first play has to happen inside the tap as well
+      start(boss || fromPool());   // the first play has to happen inside the tap as well
       loadPack();
       setInterval(tick, 250);
     }
@@ -180,7 +192,7 @@ function start(name) {
   music.el.src = './audio/music/' + name + '.mp3';
   node.fade.gain.cancelScheduledValues(ctx.currentTime);
   node.fade.gain.setValueAtTime(0.0001, ctx.currentTime);
-  node.fade.gain.setTargetAtTime(1, ctx.currentTime, name === 'lots' ? 0.05 : 0.5);
+  node.fade.gain.setTargetAtTime(1, ctx.currentTime, FIGHT.includes(name) ? 0.05 : 0.5);
   if (allowed()) play();
 }
 function play() { const p = music.el.play(); if (p && p.catch) p.catch(() => {}); }   // refused until the next tap: tick() asks again
@@ -196,7 +208,7 @@ function change(name, after = 1.1, rest = 1e6) {   // fade what is playing, then
   }, music.el.paused ? 0 : after * 1000);
 }
 function ended() {
-  if (music.now === 'lots' && boss) { music.el.currentTime = 0; play(); return; }
+  if (music.now && music.now === boss) { music.el.currentTime = 0; play(); return; }
   music.now = null;
   music.restUntil = performance.now() + (16 + Math.random() * 24) * 1000;   // a while of nothing but wind
 }
@@ -204,7 +216,7 @@ export const nowPlaying = () => (music.now && !music.failed ? PIECES[music.now] 
 export function nextPiece() {
   audioInit();
   if (!ctx) return;
-  const all = Object.keys(PIECES).filter(n => n !== 'lots' || boss);
+  const all = Object.keys(PIECES).filter(n => !FIGHT.includes(n) || n === boss);
   change(all[(all.indexOf(music.now || music.last) + 1) % all.length], music.now ? 0.5 : 0);
 }
 
@@ -218,10 +230,10 @@ export function soundscape(name) {
   if (same && music.now) return;
   if (!SCENES[name].music.includes(music.now)) change(fromPool(), 1.4);
 }
-export function bossMusic(on) {
-  if (boss === on) return;
-  boss = on;
-  if (ctx) change(on ? 'lots' : null, on ? 0.35 : 2.4, 12);
+export function bossMusic(piece) {   // or nothing, when it is over
+  if (boss === (piece || false)) return;
+  boss = piece || false;
+  if (ctx) change(boss || null, boss ? 0.35 : 2.4, 12);
 }
 export function hushMusic() { boss = false; danger = 0; if (ctx) change(null, 1.6); }   // you fell: nothing until the next place
 export function fightNear(on) { danger = on ? 1 : 0; }
@@ -295,7 +307,8 @@ async function tick() {
   if (now > farAt && sound.ready && !danger && !boss) {
     const s = SCENES[where];
     const a = Math.random() * 6.28, d = 7 + Math.random() * 5;
-    sfx(s.far[Math.floor(Math.random() * s.far.length)], {at: {x: ear.x + Math.cos(a) * d, z: ear.z + Math.sin(a) * d}, vol: 2});
+    const n = s.far[Math.floor(Math.random() * s.far.length)];
+    sfx(n, {at: {x: ear.x + Math.cos(a) * d, z: ear.z + Math.sin(a) * d}, vol: 2 * (FAINT[n] || 1), rate: FAINT[n] ? 0.6 : 1});
     farAt = now + (s.every[0] + Math.random() * (s.every[1] - s.every[0])) * 1000;
   }
 }
@@ -305,7 +318,7 @@ export const soundState = () => ({
   state: ctx ? ctx.state : 'none', ready: !!sound.ready, names: Object.keys(clips).length, clips: Object.values(clips).reduce((n, l) => n + l.length, 0),
   missing: Object.keys(LEVEL).filter(n => !clips[n] || !clips[n].length), unused: Object.keys(clips).filter(n => !LEVEL[n]),
   now: music.now, time: music.el ? music.el.currentTime : 0, paused: !music.el || music.el.paused, src: music.el ? music.el.src : '',
-  fade: node.fade ? node.fade.gain.value : 0, volume: node.music ? node.music.gain.value : 0, where, boss, air: air && air.src ? air.name : null, drums: !!(drums && drums.src), dread: heart && heart.src ? stage : 0, fray: node.fray ? node.fray.gain.value : 0, tension, voices, resting: !music.now, heard: {...heard},
+  fade: node.fade ? node.fade.gain.value : 0, volume: node.music ? node.music.gain.value : 0, where, boss: !!boss, air: air && air.src ? air.name : null, drums: !!(drums && drums.src), dread: heart && heart.src ? stage : 0, fray: node.fray ? node.fray.gain.value : 0, tension, voices, resting: !music.now, heard: {...heard},
 });
 export const skipToEnd = () => { music.el.currentTime = Math.max(0, music.el.duration - 0.3); };
 export const endRest = () => { music.restUntil = 0; };
